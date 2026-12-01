@@ -442,7 +442,7 @@ body{font-family:var(--body)}
 
   <section class="sheet" id="menu" aria-labelledby="menuTitle">
     <h1 id="menuTitle">Ronin <em>Hop</em></h1>
-    <p>Hold anywhere to charge, release to hop. Land dead centre for streaks and coins. In the Bamboo Forest, tap again in mid-air to slice fruit. Every 10 hops opens the next world.</p>
+    <p>Hold anywhere to charge, release to hop. Land dead centre for streaks and coins. Tap again in mid-air to slice fruit or throw a shuriken at targets. Watch for the sniper’s red dot: hop off before his shots reach the top. On an Archer’s Tower, tap when the sight is on a target. Every 10 hops opens the next world.</p>
     <p class="note">Seven worlds, from the Bamboo Forest to the Sky Shrine, each harder than the last. Reach the Summit to become the champion.</p>
     <div class="fighters" role="group" aria-label="Choose your fighter">
       <span class="flabel">Choose your fighter · اختر مقاتلك</span>
@@ -1319,6 +1319,15 @@ const BUILD = {
 /* ---------- world VII: Neon City, a rainy night street of glowing signs ---------- */
 const NEON = ['#FF3DAE','#36E8FF','#B66BFF','#FFD23F'];
 Object.assign(BUILD, {
+  archer(g, w){                                     // the Archer's Tower: a wooden range deck with banners and a straw target bale
+    const h = .42, k = kit();
+    k.box(2*w,h,2*w,'#7A4A26',0,h/2,0); k.box(2*w+.08,.06,2*w+.08,'#4A2A14',0,h-.03,0); k.box(2*w-.06,.02,2*w-.06,'#C99A5B',0,h+.01,0);
+    for (let q = -2; q <= 2; q++) k.box(.02,.015,2*w-.08,'#A97A42',q*w*.38,h+.025,0);
+    for (const [x,z] of [[-w,-w],[w,-w],[-w,w],[w,w]]) k.box(.05,.5,.05,'#3A2414',x*.94,h+.25,z*.94);
+    k.flush(g, true);
+    for (const [x,z,c] of [[-w*.94,-w*.94,'#C8402F'],[w*.94,-w*.94,'#F4E3C6'],[-w*.94,w*.94,'#F4E3C6']]) box(g,.02,.26,.16,c,x,h+.36,z+(z<0?.09:-.09),false);
+    return { shape:'box', wx:w, wz:w, h:h+.02, archer:true };
+  },
   neoncube(g, w){                                   // a dark rooftop block outlined in neon
     const c = pick(NEON), h = .5, k = kit();
     k.box(2*w,h,2*w,'#1A1733',0,h/2,0);
@@ -1355,7 +1364,7 @@ const SIZES = { mishal:[.6,.6], motorteile:[.6,.6], swidany:[.62,.62], swidan:[.
   keep:[.5,.76], iceroof:[.62,.8], drift:[.46,.66], slantern:[.42,.56], wall:[.46,.74], spring:[.46,.62],
   crag:[.42,.62], buoy:[.4,.56], beacon:[.42,.58], raft:[.44,.44], deck:[.6,.78],
   basalt:[.46,.66], crust:[.44,.64], geyser:[.44,.62], brazier:[.42,.58], obsidian:[.42,.7],
-  neoncube:[.44,.7], vending:[.42,.6], ramen:[.42,.58], holo:[.42,.56], cloud:[.44,.68], gate:[.42,.7], starlamp:[.4,.54], kite:[.46,.46], bell:[.56,.74], glass:[.6,.76], stardust:[.44,.62], summit:[.8,.8] };
+  archer:[.62,.78], neoncube:[.44,.7], vending:[.42,.6], ramen:[.42,.58], holo:[.42,.56], cloud:[.44,.68], gate:[.42,.7], starlamp:[.4,.54], kite:[.46,.46], bell:[.56,.74], glass:[.6,.76], stardust:[.44,.62], summit:[.8,.8] };
 
 /* ---------- state ---------- */
 let state='menu', time=0, last=0;
@@ -2037,6 +2046,8 @@ function makeBlock(i, kind, x, z, alongX){
   const info = looks(() => BUILD[kind](mg, w, alongX, kind==='billboard' ? sp : null));
   if (adKey && kind==='teahouse') info.dwell = (sp.label||sp.name)+' tea';
   const cracked = !sp && !isBrand && i >= 2 && i % HOPS !== 0 && !FIXED.includes(kind) && Math.random() < COLLAPSE_RATE+.08*tg;
+  const sniper = !cracked && !sp && !isBrand && city >= 1 && i >= 4 && i % HOPS > 1 && !FIXED.includes(kind) && !info.archer && !info.crumble && !info.moving && !info.dwell
+    && !(blocks.length && blocks[blocks.length-1].sniper) && Math.random() < SNIPER_RATE+.05*tg;
   looks(() => { if (info.brand) (info.kit ? kitTower : brandTower)(g, info); else tower(g, info, info.summit ? SUMMIT_TOWER : CITIES[city], sp, kind==='billboard', cracked); });
   info.h += PL;
   const dot = new T.Group(); dot.position.y = info.h+.006; dot.rotation.x = -Math.PI/2; g.add(dot);
@@ -2050,7 +2061,7 @@ function makeBlock(i, kind, x, z, alongX){
     const c2 = cyl(coin,.085,.085,.04,20,'#E0A526',0,0,0,false); c2.rotation.x = Math.PI/2;
   }
   g.position.set(x,0,z); scene.add(g);
-  return Object.assign({ board:!!sp || !!info.brand, collapse:cracked, tiny, sponsor: adKey, coin, sink:0, i, kind, city, x, z, bx:x, bz:z, g, dot, dwellDone:false, stopped:false,
+  return Object.assign({ board:!!sp || !!info.brand, collapse:cracked, sniper, tiny, sponsor: adKey, coin, sink:0, i, kind, city, x, z, bx:x, bz:z, g, dot, dwellDone:false, stopped:false,
     ax:alongX?1:0, az:alongX?0:1, phase:rnd(0,6), spd:1.6+d*1.5+tg*.8, crLim:2.2-.5*Math.min(1,tg), age:0, land:9, sq:1 }, info);
 }
 const half = (b, alongX) => b.shape==='cyl' ? b.r : alongX ? b.wx : b.wz;
@@ -2070,6 +2081,7 @@ function spawnNext0(){
   let kind;
   if (isSummit(i)) kind = 'summit';
   else if (i % HOPS === 0) kind = city.first;
+  else if (i % HOPS === 5 && BOW_WORLDS.includes(city.id)) kind = 'archer';
   else if (i > 2 && !cur.board && Math.random() < BRAND_RATE) kind = BRANDS[brandTurn++ % BRANDS.length];
   else { do { kind = pick(city.kinds); } while (kind === cur.kind || (MOVERS.includes(kind) && i%HOPS<2) || (kind==='billboard' && (NO_ADS || cur.board || Math.random() < .55))); }
   let alongX = Math.random() < .5;
@@ -2085,6 +2097,7 @@ function spawnNext0(){
   b.g.position.set(b.x, 3, b.z);
   blocks.push(b);
   if (b.city === SLASH_WORLD && i >= 2 && !b.moving && !cur.moving && dist >= 1.9 && Math.random() < .55) makeFruit(cur, b, dist);
+  else if (STAR_WORLDS.includes(CITIES[b.city].id) && i >= 2 && !b.moving && !cur.moving && !b.archer && !cur.archer && dist >= 1.5 && Math.random() < .5) ZONES.makeStar(cur, b, dist);
   while (blocks.length > 7) { const old = blocks.shift(); dispose(old.g); }
   const minI = blocks[0].i;
   scenery = scenery.filter(s => { if (s.i < minI) { dispose(s.g); return false; } return true; });
@@ -2099,6 +2112,7 @@ function inBlock(b, x, z){
   return { hit:margin>=0, margin, dist };
 }
 function reset(){
+  ZONES.clear();
   blocks.forEach(b => dispose(b.g)); scenery.forEach(s => dispose(s.g)); parts.forEach(q => { scene.remove(q.m); q.m.material.dispose(); });
   blocks=[]; scenery=[]; parts=[]; fx.textContent=''; killTrail();
   killFruit(); slices=0; hinted={}; slide=null; runAds={}; runCoins=0; score=0; combo=0; topStreak=0; hops=0; cityIdx=0; dirBal=0; chargeT=0; jump=null; fall=null; wob=0; dwellT=0; squashT=9;
@@ -2459,6 +2473,7 @@ function makeFruit(a, b, dist){
   if (!hinted.slice) { hinted.slice = true; popup('Tap in mid-air to slice', false, 34, .35); }
 }
 function slash(){
+  if (fruit && fruit.ranged) { jump.slashed = true; ZONES.throwStar(); return; }
   jump.slashed = true; swordSwing();
   if (!reduce) { const m = part(GEO.arc,'#FFFFFF',p.x,p.y+.5,p.z,{ life:.2, grow:1.1, op:.95 }); m.quaternion.copy(camera.quaternion); m.rotateZ(rnd(-.6,.6)); }
   if (!fruit) return;
@@ -2481,6 +2496,159 @@ function startCollapse(b){
   for (let k=0;k<14;k++) { const a = rnd(0,6.28), sp = rnd(.6,2.2);
     part(GEO.chunk,'#B9AE9D',b.x+Math.cos(a)*.5,rnd(.3,PL),b.z+Math.sin(a)*.5,{ vx:Math.cos(a)*sp, vz:Math.sin(a)*sp, vy:rnd(1,3.6), g:10, life:rnd(.7,1.1), spin:rnd(3,8) }); }
 }
+
+/* ---------- zones: the sniper, mid-air shurikens and the archer's tower ---------- */
+FIXED.push('archer');
+const SNIPER_RATE = .1, STAR_WORLDS = ['temple','castle','neon'], BOW_WORLDS = ['market','storm','sky'], STAR_RANGE = 2.7;
+GEO.dot = new T.CircleGeometry(.5, 24);
+GEO.star = (() => { const s = new T.Shape(); for (let k = 0; k < 8; k++) { const a = k*Math.PI/4, r = k%2 ? .05 : .16; k ? s.lineTo(Math.cos(a)*r, Math.sin(a)*r) : s.moveTo(r, 0); } return new T.ShapeGeometry(s); })();
+GEO.rod = new T.CylinderGeometry(.012, .012, 1, 6);
+const ZONES = (() => {
+  const R = new T.Vector3(), V = new T.Vector3(), W2 = new T.Vector3(), UP = new T.Vector3(0,1,0);
+  const add = (geo, col, o) => { const m = new T.Mesh(geo, new T.MeshBasicMaterial(Object.assign({ color:col, transparent:true, depthWrite:false }, o||{}))); scene.add(m); return m; };
+  const kill = m => { if (m) { scene.remove(m); m.material.dispose(); } };
+  const face = m => m.quaternion.copy(camera.quaternion);
+  const beam = (m, a, b, w) => { V.subVectors(b, a); m.position.copy(a).addScaledVector(V, .5); m.scale.set(w, V.length(), w); m.quaternion.setFromUnitVectors(UP, V.normalize()); };
+  const crack = () => { blip(2600,.035,'square',.16); blip(150,.16,'sine',.3,.01,60); whoosh(.12,4000,900,.1); };
+
+  /* sniper: a far gunman walks his shots up the tower; hop off before they reach the top */
+  function shooter(b){ R.set(1,0,0).applyQuaternion(camera.quaternion); return new T.Vector3(b.x, PL+2.4, b.z).addScaledVector(R, 3.1).addScaledVector(CAM_DIR, -14); }
+  function wallPoint(b, y){                       // the current shot's spot on a camera-facing wall at height y
+    const hx = b.shape==='cyl' ? b.r*.72 : b.wx, hz = b.shape==='cyl' ? b.r*.72 : b.wz, a = b.snAim;
+    return a.side ? new T.Vector3(b.x+a.u*hx, y-b.sink, b.z-hz-.02) : new T.Vector3(b.x-hx-.02, y-b.sink, b.z+a.u*hz);
+  }
+  const newAim = b => { b.snAim = { side: Math.random() < .5 ? 1 : 0, u: rnd(-.6,.6) }; };
+  function armSniper(b){
+    b.snT = 0; b.snN = 0; const k = 1-.22*Math.min(1, tough(b.i));
+    b.snAt = [.45,.85,1.25,1.65,2.05].map(t => t*k);
+    popup('Sniper! Hop off fast!', true, -30, .05);
+  }
+  const SNY = [.18,.42,.66,.9,1.12];
+  function shoot(b){
+    const S = shooter(b), P = wallPoint(b, SNY[b.snN]*PL);
+    const tr = add(GEO.rod, '#FFE7A0', { blending:T.AdditiveBlending, opacity:.95 }); beam(tr, S, P, 2.2); shots.push({ m:tr, t:0 });
+    if (b.glint) b.glint.scale.setScalar(.7);
+    const hole = put(b.g, new T.CircleGeometry(.045, 10), mat('#141014', true), P.x-b.g.position.x, (P.y-b.g.position.y)/b.g.scale.y, P.z-b.g.position.z, false);
+    hole.rotation.y = b.snAim.side ? Math.PI : -Math.PI/2;
+    crack(); shake = Math.max(shake, reduce ? 0 : .035);
+    if (!reduce) { for (let k = 0; k < 7; k++) { const a = rnd(0,6.28); part(GEO.spark, pick(['#FFE7A0','#FFFFFF','#FFB703']), P.x, P.y, P.z, { vx:Math.cos(a)*1.6, vz:Math.sin(a)*1.6, vy:rnd(.4,2.2), g:9, life:.4, spin:9 }); }
+      for (let k = 0; k < 3; k++) part(GEO.chunk, CITIES[b.city].pd, P.x, P.y, P.z, { vx:rnd(-1,1), vz:rnd(-1,1), vy:rnd(1,2.5), g:10, life:.8, spin:6 }); }
+    newAim(b);
+    if (++b.snN >= b.snAt.length) { b.snDone = true; startCollapse(b); }
+  }
+  let shots = [];
+  const unarm = b => { kill(b.glint); kill(b.laser); kill(b.ldot); b.glint = b.laser = b.ldot = null; };
+  function tickSniper(dt, b, isTarget){
+    if (!b.glint) { if (!isTarget || b.snDone) return;
+      newAim(b);
+      b.glint = add(GEO.dot, '#FF3B30', { blending:T.AdditiveBlending, opacity:.9 });
+      b.laser = add(GEO.rod, '#FF2D2D', { blending:T.AdditiveBlending, opacity:.4 });
+      b.ldot = add(GEO.dot, '#FF2D2D', { blending:T.AdditiveBlending, opacity:.9 }); }
+    if (b.snT !== undefined && !b.snDone) { b.snT += dt; if (b.snT >= b.snAt[b.snN]) shoot(b); }
+    if (b.snDone || !b.g.visible || b.sink > 1.5) { unarm(b); return; }
+    const S = shooter(b), P = wallPoint(b, SNY[b.snN|0]*PL);
+    P.x += Math.sin(time*7)*.025; P.y += Math.cos(time*9)*.025;
+    b.glint.position.copy(S); face(b.glint); b.glint.scale.setScalar(Math.min(.7, Math.max(.22, b.glint.scale.x - dt*3)) + .03*Math.sin(time*30));
+    beam(b.laser, S, P, 1.1); b.laser.material.opacity = .28+.18*Math.sin(time*20);
+    b.ldot.position.copy(P); face(b.ldot); b.ldot.scale.setScalar(.1+.03*Math.sin(time*25));
+  }
+
+  /* shuriken: in some worlds a paper target floats beside the path; tap in mid-air to throw */
+  function makeStar(a, b, dist){
+    killFruit();
+    const g = new T.Group(), side = Math.random() < .5 ? -1 : 1;
+    for (const [r,c] of [[.26,'#FFFFFF'],[.2,'#C8402F'],[.13,'#FFFFFF'],[.06,'#C8402F']]) put(g, new T.CircleGeometry(r,28), mat(c,true), 0,0,(.26-r)*.08, false);
+    put(g, new T.RingGeometry(.26,.29,28), mat('#2A1B2E',true), 0,0,0, false);
+    const dx = b.x-a.x, dz = b.z-a.z, L = Math.hypot(dx,dz)||1;
+    const x = (a.x+b.x)/2 - dz/L*side*.9, z = (a.z+b.z)/2 + dx/L*side*.9, y = (a.h+b.h)/2 + 1.3 + dist*.14;
+    g.position.set(x,y,z); g.scale.setScalar(.001); scene.add(g);
+    fruit = { g, x, y, z, col:'#C8402F', t:0, ranged:true };
+    if (!hinted.star) { hinted.star = true; popup('Tap in mid-air to throw a shuriken', false, 34, .35); }
+  }
+  let star = null;
+  function throwStar(){
+    swordSwing();
+    const m = add(GEO.star, '#D9DEE8', { side:T.DoubleSide }); m.position.set(p.x, p.y+.5, p.z);
+    const to = fruit ? fruit.g.position.clone() : new T.Vector3(p.x+jump.dx*3, p.y+1, p.z+jump.dz*3);
+    const hit = !!fruit && fruit.g.position.distanceTo(m.position) <= STAR_RANGE;
+    if (!hit) to.add(new T.Vector3(rnd(-.5,.5), .6, rnd(-.5,.5)));
+    star = { m, from:m.position.clone(), to, t:0, hit, tgt: hit ? fruit : null };
+  }
+  function tickStar(dt){
+    if (fruit && fruit.ranged) face(fruit.g);
+    if (!star) return;
+    star.t += dt; const q = Math.min(1, star.t/.17);
+    star.m.position.lerpVectors(star.from, star.to, q); face(star.m); star.m.rotateZ(star.t*40);
+    if (q < 1) return;
+    if (star.hit) { const f = star.tgt, P = star.to; slices++; score += 3; updateHud();
+      const keep = [p.x,p.y,p.z]; p.x = P.x; p.y = P.y-.9; p.z = P.z; popup('Shuriken +3', true); [p.x,p.y,p.z] = keep;
+      if (!reduce) for (let i = 0; i < 10; i++) { const a = rnd(0,6.28); part(GEO.spark, pick(['#C8402F','#FFFFFF','#FFB703']), P.x, P.y, P.z, { vx:Math.cos(a)*1.6, vz:Math.sin(a)*1.6, vy:rnd(.4,2.4), g:8, life:.55, spin:8 }); }
+      blip(1900,.05,'square',.12); blip(240,.14,'sine',.22,.02,90);
+      if (fruit === f) killFruit(); }
+    kill(star.m); star = null;
+  }
+
+  /* archer's tower: three targets drift over the gap; a sight sweeps across; tap to loose an arrow */
+  let bow = null;
+  function startBow(b){
+    state = 'aim'; b.archDone = true;
+    const nx = blocks[blocks.length-1], dx = nx.x-b.x, dz = nx.z-b.z, L = Math.hypot(dx,dz)||1;
+    const fwd = new T.Vector3(dx/L, 0, dz/L), lat = new T.Vector3(1,0,0).applyQuaternion(camera.quaternion), base = new T.Vector3((b.x+nx.x)/2, b.h+1.9, (b.z+nx.z)/2);   // targets float across the middle of the screen
+    const tg = [-1, 0, 1].map((o, k) => { const g = new T.Group();
+      for (const [r,c] of [[.3,'#F4E3C6'],[.23,'#C8402F'],[.15,'#F4E3C6'],[.07,'#FFB703']]) put(g, new T.CircleGeometry(r,28), mat(c,true), 0,0,(.3-r)*.06, false);
+      put(g, new T.RingGeometry(.3,.34,28), mat('#3A2414',true), 0,0,0, false); scene.add(g); return { g, o, ph:k*2.1, sp:.7+k*.25, alive:true }; });
+    const ret = new T.Group(); put(ret, new T.RingGeometry(.1,.13,24), mat('#FF2D2D',true), 0,0,.02, false); put(ret, new T.CircleGeometry(.025,10), mat('#FF2D2D',true), 0,0,.02, false);
+    scene.add(ret);
+    const sight = add(GEO.rod, '#FF2D2D', { blending:T.AdditiveBlending, opacity:.35 });
+    bow = { b, fwd, lat, base, tg, ret, sight, t:0, left:3, pts:0, arrows:[] };
+    popup("Archer's Tower", true, -30, .05); popup(hinted.bow ? '3 arrows' : 'Tap when the sight is on a target', false, -56, .3); hinted.bow = true;
+    blip(392,.2,'triangle',.18,0,0,true); blip(587.33,.3,'triangle',.18,.12,0,true);
+  }
+  function aimPoint(){ return bow.base.clone().addScaledVector(bow.lat, 1.45*Math.sin(bow.t*1.9)).add(W2.set(0, .35*Math.sin(bow.t*3.1), 0)); }
+  function fire(){
+    if (!bow || bow.left <= 0) return;
+    bow.left--; const P = aimPoint(), from = new T.Vector3(p.x, p.y+.6, p.z);
+    const arrow = add(GEO.rod, '#3A2414'); beam(arrow, from, from.clone().addScaledVector(V.subVectors(P, from).normalize(), .6), 1.4);
+    let best = null, bd = 9; for (const q of bow.tg) if (q.alive) { const d = q.g.position.distanceTo(P); if (d < bd) { bd = d; best = q; } }
+    bow.arrows.push({ m:arrow, from, to:P, t:0, hit: bd <= .32 ? best : null, bull: bd <= .1 });
+    whoosh(.18,2600,700,.16); blip(196,.08,'triangle',.18);
+  }
+  function tickBow(dt){
+    if (!bow) return;
+    bow.t += dt;
+    for (const q of bow.tg) { if (!q.alive) continue; q.g.position.copy(bow.base).addScaledVector(bow.lat, q.o + .28*Math.sin(bow.t*q.sp+q.ph)).add(W2.set(0, .22*Math.sin(bow.t*1.3+q.ph), 0)); face(q.g); }
+    const P = aimPoint(); bow.ret.position.copy(P); face(bow.ret);
+    beam(bow.sight, new T.Vector3(p.x, p.y+.6, p.z), P, .8);
+    for (const a of bow.arrows) { if (a.done) continue; a.t += dt; const q = Math.min(1, a.t/.2), at = new T.Vector3().lerpVectors(a.from, a.to, q);
+      beam(a.m, at.clone().addScaledVector(V.subVectors(a.to, a.from).normalize(), -.6), at, 1.4);
+      if (q >= 1) { a.done = true; kill(a.m);
+        if (a.hit && a.hit.alive) { a.hit.alive = false; const pts = a.bull ? 10 : 5; bow.pts += pts; score += pts; updateHud();
+          const keep = [p.x,p.y,p.z]; p.x = a.to.x; p.y = a.to.y-.9; p.z = a.to.z; popup(a.bull ? `Bullseye +${pts}` : `Hit +${pts}`, true); [p.x,p.y,p.z] = keep;
+          if (!reduce) for (let i = 0; i < 12; i++) { const r = rnd(0,6.28); part(GEO.spark, pick(['#C8402F','#F4E3C6','#FFB703']), a.to.x, a.to.y, a.to.z, { vx:Math.cos(r)*1.8, vz:Math.sin(r)*1.8, vy:rnd(.5,2.6), g:8, life:.6, spin:8 }); }
+          blip(a.bull ? 1318.5 : 987.77,.16,'triangle',.18,0,0,true); a.hit.g.visible = false; }
+        else blip(180,.1,'sine',.12,0,90); } }
+    const busy = bow.arrows.some(a => !a.done);
+    if ((bow.left <= 0 && !busy) || bow.t > 9) endBow();
+  }
+  function endBow(){
+    if (!bow) return;
+    for (const q of bow.tg) dispose(q.g); dispose(bow.ret); kill(bow.sight); bow.arrows.forEach(a => kill(a.m));
+    if (bow.pts) popup(`Archer's Tower +${bow.pts}`, true, 40, .25);
+    bow = null; if (state === 'aim') state = 'idle';
+  }
+
+  return {
+    makeStar, throwStar, startBow, fire, endBow, armSniper,
+    tick(dt){
+      const cur = blocks[blocks.length-2], nx = blocks[blocks.length-1];
+      for (const b of blocks) if (b.sniper) tickSniper(dt, b, b === nx || b === cur);
+      shots = shots.filter(s => { s.t += dt; s.m.material.opacity = .95*(1-s.t/.09); if (s.t >= .09) { kill(s.m); return false; } return true; });
+      tickStar(dt); tickBow(dt);
+    },
+    clear(){ endBow(); if (star) { kill(star.m); star = null; } shots.forEach(s => kill(s.m)); shots = [];
+      for (const b of blocks) if (b.glint) unarm(b); },
+  };
+})();
 
 /* ---------- jump trail ---------- */
 let trail = null;
@@ -2514,6 +2682,7 @@ function arrive(idx, i){
 function press(){
   if (state === 'jump' && jump && !jump.slashed) { slash(); return; }
   if (state === 'finale') { if (champT > 5.4) endFinale(); return; }
+  if (state === 'aim') { ZONES.fire(); return; }
   if (state !== 'idle') return;
   initAudio(); state = 'charge'; chargeT = 0; wob = 0; chargeStart();
 }
@@ -2569,6 +2738,7 @@ function land(){
   if (b.brand) { score += 10; b.doorT = 0; popup(`${b.brand} +10`, true, 34, .12); sparkle(12, [BR.gold2,'#FFFFFF',BR.gold]); blip(1046.5,.18,'sine',.12,.08,0,true); blip(1568,.3,'sine',.1,.18,0,true); }
   if (b.collapse && !hinted.collapse) { hinted.collapse = true; popup('Cracked tower: it falls when you jump', false, -28, .15); }
   if (b.crumble) { b.crT = 0; popup(b.crHint || 'Loose tile, hurry!', false, -26, .1); }
+  if (b.sniper && b.snT === undefined) ZONES.armSniper(b);
   if (b.boost) { popup(b.boostHint || 'Drum boost: hold shorter!', false, -26, .1); blip(110,.25,'sine',.3,0,60); }
   if (b.city !== cityIdx) arrive(b.city, b.i);
   dwellT = 0;
@@ -2577,6 +2747,7 @@ function land(){
   if (b.summit) champion(b);
   else if (b.ice) { state = 'slide'; slide = { vx:j.dx*1.7, vz:j.dz*1.7 }; whoosh(.5,2600,900,.07); } else state = 'idle';
   updateHud();
+  if (b.archer && !b.archDone && state === 'idle') ZONES.startBow(b);
 }
 // one encouraging line under the score: never blame, always point at the next try
 function cheer(sc, isBest){
@@ -2755,6 +2926,7 @@ function update(dt){
     if (mixT >= 1) update.themed = mixTo;
   }
   BD.tick(dt);
+  ZONES.tick(dt);
 
   for (const q of parts) {
     q.t += dt; const k = q.t/q.life;
@@ -3077,7 +3249,7 @@ if (hot && hot.ready) hot.ready(start); else start((hot && hot.data) || {});
   const hb = $('homeBtn'); if (hb) { links.appendChild(hb); hb.innerHTML = `${SV.phone} Save to phone`; }
   const how = el('button', { type:'button', id:'skHowBtn' }, `${SV.help} How to play`); links.appendChild(how);
   const howText = menu.querySelector('p:not([id]):not(.note)');
-  const pop = el('div', { id:'skHow', hidden:'' }, '<b>Hold</b> anywhere to charge, <b>release</b> to hop. Land dead centre for streaks and coins. In the Bamboo Forest, tap again in mid-air to slice fruit. Every 10 hops opens the next world.<br><span lang="ar" dir="rtl" style="display:block;margin-top:8px">اضغط مطوّلاً ثم اترك لتقفز. اهبط في المنتصف تماماً لتجمع السلسلة والعملات. كل ١٠ قفزات تفتح عالماً جديداً.</span>');
+  const pop = el('div', { id:'skHow', hidden:'' }, '<b>Hold</b> anywhere to charge, <b>release</b> to hop. Land dead centre for streaks and coins. Tap again in mid-air to slice fruit or throw a shuriken at targets. Watch for the sniper’s red dot: hop off before his shots reach the top. On an Archer’s Tower, tap when the sight is on a target. Every 10 hops opens the next world.<br><span lang="ar" dir="rtl" style="display:block;margin-top:8px">اضغط مطوّلاً ثم اترك لتقفز. اهبط في المنتصف تماماً لتجمع السلسلة والعملات. كل ١٠ قفزات تفتح عالماً جديداً.</span>');
   menu.appendChild(pop);
   how.addEventListener('click', e => { e.stopPropagation(); pop.hidden = !pop.hidden; });
   for (const ev of ['pointerdown','touchstart','mousedown']) how.addEventListener(ev, e => e.stopPropagation(), { passive:true });
@@ -3103,7 +3275,7 @@ if (hot && hot.ready) hot.ready(start); else start((hot && hot.data) || {});
   const syncOver = () => {
     app.classList.toggle('sk-over', !over.hidden);
     if (over.hidden) return;
-    const sc = +fs.textContent || 0, be = +$('finalBest').textContent || 0;
+    const sc = +fs.textContent || 0, be = parseInt($('finalBest').textContent) || 0;
     $('skRBest').textContent = 'BEST ' + be;
     const nb = $('skNew'); nb.hidden = !(sc > 0 && sc >= be); nb.style.display = nb.hidden ? 'none' : '';
   };
