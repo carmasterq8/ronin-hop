@@ -316,7 +316,7 @@ body{font-family:var(--body)}
 #lead{text-align:right}
 #beat{margin-top:10px;border-radius:12px;background:rgba(216,67,47,.18);box-shadow:inset 0 0 0 1px rgba(216,67,47,.6);color:var(--ivory)}
 #pErr{color:#FF9A8A}
-.sklinks{display:flex;justify-content:center;gap:22px;margin-top:2px}
+.sklinks{display:flex;justify-content:center;gap:14px;margin-top:2px;flex-wrap:wrap}
 .sklinks button{background:none!important;border:0!important;box-shadow:none!important;color:var(--mute)!important;font:500 12.5px var(--body)!important;display:inline-flex;align-items:center;gap:6px;cursor:pointer;padding:6px 2px;text-decoration:none!important;position:static!important;height:auto!important;margin:0!important;width:auto!important}
 .sklinks svg{width:15px;height:15px}
 #skHow{position:absolute;left:12px;right:12px;bottom:calc(100% + 10px);padding:16px 18px;border-radius:18px;background:rgba(12,10,14,.95);box-shadow:0 0 0 1px var(--goldl);font:400 14px/1.55 var(--body);color:var(--ivory)}
@@ -341,6 +341,16 @@ body{font-family:var(--body)}
 #over .facts b{font:800 22px/1.15 var(--display)!important;color:var(--ivory);letter-spacing:0}
 #finalCities{font:400 12px var(--body);color:var(--mute);margin:0}
 #skPick .arrow{position:relative}#skPick .arrow::after{content:"";position:absolute;inset:-6px}
+#skMis{position:absolute;left:12px;right:12px;bottom:calc(100% + 10px);padding:14px 16px;border-radius:18px;background:rgba(12,10,14,.95);box-shadow:0 0 0 1px var(--goldl);font:400 13px/1.4 var(--body);color:var(--ivory)}
+#skMis>b{color:var(--gold)}#skMis ul{list-style:none;margin:10px 0 8px;padding:0;display:flex;flex-direction:column;gap:7px}
+#skMis li{position:relative;display:grid;grid-template-columns:20px 1fr auto;gap:8px;align-items:center;padding:7px 10px;border-radius:10px;background:rgba(245,236,220,.06);overflow:hidden}
+#skMis li i{position:absolute;left:0;bottom:0;height:3px;background:var(--gold)}#skMis li small{display:block;color:var(--mute);font-size:11.5px}
+#skMis .mk{width:18px;height:18px;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--goldl);display:grid;place-items:center;color:#14110F;font-weight:800;font-size:12px}
+#skMis li.done .mk{background:var(--gold)}#skMis .pg{font:700 12px var(--display);color:var(--gold)}#skMis>small{color:var(--mute);font-size:11.5px}
+#finalMis{display:flex;flex-wrap:wrap;justify-content:center;gap:6px}#finalMis:empty{display:none}
+#finalMis span{font:500 11.5px var(--body);color:var(--mute);padding:4px 9px;border-radius:99px;box-shadow:inset 0 0 0 1px rgba(233,194,115,.25)}#finalMis span b{color:var(--gold)}
+#finalMis span.done{color:#14110F;background:var(--gold)}#finalMis span.done b{color:#14110F}
+@media (max-height:780px){#finalMis{display:none}}
 #finalCheer{font:600 14px/1.35 var(--body);color:var(--gold);margin:6px 0 0;text-align:center}#finalCheer:empty{display:none}#finalCheer:not(:empty)~#finalCities{display:none}#over #againBtn{position:sticky;bottom:0;z-index:2;flex:none}#finalCheer span{display:block;font-weight:500;font-size:13px;color:var(--mute)}
 #overContest{margin:0;padding:14px 12px 10px!important;border:0!important;border-radius:18px;background:rgba(245,236,220,.035)!important;box-shadow:inset 0 0 0 1px rgba(233,194,115,.25);color:var(--ivory);text-align:left}
 #overContest>strong{display:block;text-align:center;color:var(--gold)!important;font:600 11px var(--body)!important;letter-spacing:.2em;text-transform:uppercase}
@@ -477,6 +487,7 @@ body{font-family:var(--body)}
     <h2 id="overTitle">Journey over</h2>
     <div class="big" id="finalScore">0</div>
     <p id="finalCheer" aria-live="polite"></p>
+    <div id="finalMis"></div>
     <div class="facts">
       <span>Best <b id="finalBest">0</b></span>
       <span>Hops <b id="finalHops">0</b></span>
@@ -936,43 +947,112 @@ const TW = {   // window frame, glass, lit glass, ledge, share of lit windows an
   sky:   { fr:'#3E378F', gl:'#2A2568', lit:'#C4ECFF', ledge:'#CFCaff', pil:'#5A52BE', lr:.55, gold:'#F2D27A' },
   neon:  { fr:'#121022', gl:'#1B1836', lit:'#7CF3FF', ledge:'#2A2550', pil:'#1A1730', lr:.55, neon:['#FF3DAE','#36E8FF','#B66BFF'] },
 };
+/* wall textures: plaster, timber, brick, stone, concrete, basalt, marble or metal panels, one per world */
+const wallTexs = new Map();
+function wallTex(c, cracked){
+  const key = (c.id||'x')+(cracked?'c':''); let t = wallTexs.get(key); if (t) return t;
+  const cv = document.createElement('canvas'); cv.width = 256; cv.height = 384; const x = cv.getContext('2d'), W = 256, H = 384;
+  const base = cracked ? '#B9AE9D' : c.pl, dk = cracked ? '#8E8475' : c.pd, r = seeded(key.length*977+(c.id||'').charCodeAt(0));
+  const shade = (col, k) => '#'+new T.Color(col).multiplyScalar(k).getHexString();
+  x.fillStyle = base; x.fillRect(0,0,W,H);
+  const grain = (n, a) => { for (let k = 0; k < n; k++) { x.fillStyle = r() < .5 ? `rgba(0,0,0,${a*r()})` : `rgba(255,255,255,${a*r()})`; x.fillRect(r()*W, r()*H, 1+r()*2.5, 1+r()*2.5); } };
+  const floors = [0.35, 0.61, 0.86].map(v => H*(1-v));            // floor lines between the window rows (canvas y grows downward)
+  const id = cracked ? 'cracked' : c.id;
+  if (id === 'market') {                                           // brick, with darker mortar
+    x.fillStyle = shade(base,.78); x.fillRect(0,0,W,H);
+    for (let y = 0, row = 0; y < H; y += 12, row++) for (let bx = (row%2)*-14; bx < W; bx += 28) { x.fillStyle = shade(base, .92+r()*.16); x.fillRect(bx+1.5, y+1.5, 25, 9); }
+  } else if (id === 'castle') {                                    // big ashlar blocks
+    for (let y = 0, row = 0; y < H; y += 32, row++) for (let bx = (row%2)*-30; bx < W; bx += 60) { x.fillStyle = shade(base, .9+r()*.16); x.fillRect(bx+2, y+2, 56, 28); }
+  } else if (id === 'storm') {                                     // concrete panels with rain streaks
+    for (let y = 0; y < H; y += 64) for (let bx = 0; bx < W; bx += 64) { x.fillStyle = shade(base, .92+r()*.12); x.fillRect(bx+1, y+1, 62, 62); }
+    for (let k = 0; k < 40; k++) { const sx = r()*W; x.fillStyle = 'rgba(10,20,26,.12)'; x.fillRect(sx, r()*H*.5, 2, 40+r()*140); }
+  } else if (id === 'forge') {                                     // basalt with glowing seams
+    grain(2600, .18); x.strokeStyle = 'rgba(255,110,40,.35)'; x.lineWidth = 1.4;
+    for (let k = 0; k < 9; k++) { let px = r()*W, py = r()*H; x.beginPath(); x.moveTo(px,py); for (let s = 0; s < 6; s++) { px += (r()-.5)*40; py += 10+r()*20; x.lineTo(px,py); } x.stroke(); }
+  } else if (id === 'sky') {                                       // pale marble with veins
+    x.fillStyle = shade(base, 1.12); x.fillRect(0,0,W,H); x.strokeStyle = 'rgba(255,255,255,.35)'; x.lineWidth = 1.2;
+    for (let k = 0; k < 14; k++) { x.beginPath(); let px = r()*W, py = r()*H; x.moveTo(px,py); for (let s = 0; s < 5; s++) { px += (r()-.5)*70; py += (r()-.5)*70; x.lineTo(px,py); } x.stroke(); }
+  } else if (id === 'neon') {                                      // dark metal panels with rivets
+    for (let y = 0; y < H; y += 48) for (let bx = 0; bx < W; bx += 64) { x.fillStyle = shade(base, .85+r()*.2); x.fillRect(bx+1, y+1, 62, 46);
+      x.fillStyle = 'rgba(255,255,255,.18)'; for (const [rx,ry] of [[5,5],[58,5],[5,42],[58,42]]) x.fillRect(bx+rx, y+ry, 2, 2); }
+  } else if (id === 'temple') {                                    // plaster above, lacquered wainscot below
+    grain(1800, .08); x.fillStyle = shade('#7A2A24', 1); x.fillRect(0, H*.84, W, H*.16);
+  } else {                                                         // bamboo forest (and fallback): plaster with timber framing
+    grain(1800, .08); x.fillStyle = '#5B4632';
+    for (const y of floors) x.fillRect(0, y-5, W, 10);
+    x.fillRect(0,0,8,H); x.fillRect(W-8,0,8,H); x.fillRect(0, H-14, W, 14);
+  }
+  if (id !== 'bamboo' && id !== 'forge') grain(900, .06);
+  // soot at the foot of the wall and a lighter band under the roof grounds every tower
+  const g = x.createLinearGradient(0,0,0,H); g.addColorStop(0,'rgba(255,255,255,.08)'); g.addColorStop(.75,'rgba(0,0,0,0)'); g.addColorStop(1,'rgba(0,0,0,.22)');
+  x.fillStyle = g; x.fillRect(0,0,W,H);
+  t = new T.CanvasTexture(cv); t.anisotropy = 4; wallTexs.set(key, t); return t;
+}
+const wallMats = new Map();
+function wallMat(c, cracked){ const k = (c.id||'x')+(cracked?'c':''); let m = wallMats.get(k);
+  if (!m) { m = new T.MeshLambertMaterial({ map:wallTex(c, cracked), vertexColors:true }); wallMats.set(k, m); } return m; }
+let haloTex = null;
+function haloMat(col){ const k = 'halo'+col; let m = mats.get(k); if (m) return m;
+  if (!haloTex) { const cv = document.createElement('canvas'); cv.width = cv.height = 64; const x = cv.getContext('2d'), g = x.createRadialGradient(32,32,0,32,32,32);
+    g.addColorStop(0,'rgba(255,255,255,.9)'); g.addColorStop(.4,'rgba(255,255,255,.35)'); g.addColorStop(1,'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0,0,64,64); haloTex = new T.CanvasTexture(cv); }
+  m = new T.MeshBasicMaterial({ map:haloTex, color:col, transparent:true, opacity:.55, blending:T.AdditiveBlending, depthWrite:false }); mats.set(k, m); return m; }
+
 function facade(g, c, X, Z, cracked){
-  const S = TW[c.id] || TW.bamboo, k = kit(), dk = cracked ? '#8E8475' : c.pd, pil = cracked ? '#7D7466' : S.pil;
+  const S = TW[c.id] || TW.bamboo, k = kit(), dk = cracked ? '#8E8475' : c.pd, pil = cracked ? '#7D7466' : S.pil, lit = mat(S.lit,true), halo = haloMat(S.lit);
   const rows = [.34,.72,1.1], wh = .23;
-  // corner pilasters on the three corners the camera sees, and a cornice under the roof edge
-  for (const [x,z] of [[-X,-Z],[X,-Z],[-X,Z]]) k.box(.08,PL-.12,.08,pil,x,PL/2+.02,z);
+  for (const [x,z] of [[-X,-Z],[X,-Z],[-X,Z]]) k.box(.08,PL-.12,.08,pil,x,PL/2+.02,z);                      // corner pilasters
   for (const f of ['z','x']) {
     const B = f==='z' ? Z : X, W = 2*(f==='z' ? X : Z), cols = W > 1.25 ? 3 : W > .8 ? 2 : 1, ww = Math.min(.2, W/cols*.42);
-    k.on(f,B,0,PL-.16,W+.02,.05,.06,dk,.01);                                   // cornice
-    k.on(f,B,0,.17,W,.03,.04,S.ledge,.005);                                    // ground-floor line
+    // crown: cornice with a row of small brackets under it
+    k.on(f,B,0,PL-.16,W+.02,.05,.07,dk,.012); k.on(f,B,0,PL-.2,W-.04,.02,.04,S.ledge,.01);
+    for (let q = -W/2+.07; q < W/2-.05; q += .09) k.on(f,B,q,PL-.215,.035,.03,.05,dk,.02);
+    // ground floor: a lit shopfront with an awning on the front wall, a plinth on the side
+    if (f === 'z') {
+      const sw = Math.min(.62, W*.62);
+      k.on(f,B,0,.1,sw+.05,.17,.04,S.fr,.008); k.on(f,B,0,.1,sw,.13,.03,cracked ? S.gl : lit,.016);
+      if (!cracked) k.on(f,B,0,.1,sw*1.3,.26,.001,halo,.06);
+      k.on(f,B,0,.215,sw+.1,.035,.03,c.accent || '#C8402F',.02);                                         // shop sign band
+      k.on(f,B,0,.25,sw+.14,.02,.16,S.awn ? S.awn[0] : dk,.08,.35);                                    // awning
+      for (let q = -sw/2+.03; q < sw/2; q += .12) k.on(f,B,q,.1,.012,.13,.012,S.fr,.03);
+    } else k.on(f,B,0,.08,W,.16,.03,dk,.006);
+    k.on(f,B,0,.17,W,.03,.05,S.ledge,.01);
+    const balc = f==='x' && W > .7 && !cracked ? 1 + ((Math.random()*2)|0) : -1;
     for (let r = 0; r < 3; r++) {
       const y = rows[r];
-      if (!S.awn) k.on(f,B,0,y-wh/2-.035,W-.02,.028,.07,S.ledge,.015);         // sill band, one per floor
+      if (!S.awn) k.on(f,B,0,y-wh/2-.035,W-.02,.028,.07,S.ledge,.015);
       if (S.snow) k.on(f,B,0,y-wh/2-.012,W-.03,.025,.075,'#FFFFFF',.02);
       for (let q = 0; q < cols; q++) {
-        const a = -W/2+W*(q+.5)/cols, lit = !cracked && Math.random() < S.lr;
-        k.on(f,B,a,y,ww+.045,wh+.045,.03,S.fr,.004);                          // frame
-        k.on(f,B,a,y,ww,wh,.03,lit ? mat(S.lit,true) : S.gl,.008);             // glass, some lit
+        const a = -W/2+W*(q+.5)/cols, on = !cracked && Math.random() < S.lr;
+        k.on(f,B,a,y,ww+.045,wh+.045,.03,S.fr,.004);
+        k.on(f,B,a,y,ww,wh,.03,on ? lit : S.gl,.008);
+        if (on) k.on(f,B,a,y,ww*2.6,wh*2.2,.001,halo,.05);                                              // warm glow spilling out
+        else if (!S.shoji && Math.random() < .35) k.on(f,B,a,y+wh*.15,ww*.92,wh*.45,.02,shadeHex(S.gl,1.8),.012);   // a drawn blind
         if (S.shoji) { k.on(f,B,a,y,.012,wh,.012,S.fr,.024); k.on(f,B,a,y,ww,.012,.012,S.fr,.024); }
-        else k.on(f,B,a,y+.02,ww,.014,.014,S.fr,.024);                          // transom bar
-        if (S.awn) k.on(f,B,a,y+wh/2+.05,ww+.08,.022,.13,S.awn[(q+r)%S.awn.length],.07,f==='z' ? .5 : .5);
+        else k.on(f,B,a,y+.02,ww,.014,.014,S.fr,.024);
+        if (S.awn) k.on(f,B,a,y+wh/2+.05,ww+.08,.022,.13,S.awn[(q+r)%S.awn.length],.07,.5);
         if (S.plant && Math.random() < .4) { k.on(f,B,a,y-wh/2-.03,ww+.02,.05,.07,'#6B4B32',.035); k.on(f,B,a,y-wh/2+.005,ww,.05,.06,S.plant,.04); }
+        if (!on && !S.shoji && r < 2 && Math.random() < .22) { k.on(f,B,a,y-wh/2-.08,.13,.085,.08,'#C9CDD2',.04); k.on(f,B,a,y-wh/2-.08,.1,.05,.005,'#5F656C',.082); }  // AC unit
+      }
+      if (r === balc) {                                                                                 // a balcony with railings
+        const bw = Math.min(W*.7, .7); k.on(f,B,0,y-wh/2-.03,bw,.03,.18,dk,.09);
+        k.on(f,B,0,y-wh/2+.07,bw,.015,.015,S.fr,.175); for (let q = -bw/2+.02; q <= bw/2; q += .07) k.on(f,B,q,y-wh/2+.02,.012,.1,.012,S.fr,.175);
       }
     }
     if (S.lava && !cracked) for (let n = 0; n < 2; n++) { const a = rnd(-W*.4,W*.4), y = rnd(.25,1.2); k.on(f,B,a,y,.018,rnd(.2,.4),.012,mat(S.lava,true),.004,rnd(-.4,.4)); }
-    if (S.neon) { k.on(f,B,-W/2+.06,PL*.5,.025,PL*.8,.02,mat(S.neon[f==='z'?0:1],true),.04); k.on(f,B,0,PL-.07,W-.04,.03,.02,mat(S.neon[2],true),.04); }
+    if (S.neon) { k.on(f,B,-W/2+.06,PL*.5,.025,PL*.8,.02,mat(S.neon[f==='z'?0:1],true),.04); k.on(f,B,-W/2+.06,PL*.5,.16,PL*.85,.001,haloMat(S.neon[f==='z'?0:1]),.06);
+      k.on(f,B,0,PL-.07,W-.04,.03,.02,mat(S.neon[2],true),.04); }
     if (S.gold) k.on(f,B,0,PL-.1,W-.02,.03,.02,mat(S.gold,true),.04);
   }
-  // a door with a lit transom on the front wall
-  k.on('z',Z,-X*.35,.11,.2,.2,.04,S.fr,.01); k.on('z',Z,-X*.35,.1,.15,.17,.04,'#1E1A1C',.016); k.on('z',Z,-X*.35,.21,.15,.03,.03,mat(S.lit,true),.02);
+  k.box(.035,PL-.3,.035,'#6E747B',X-.1,PL/2+.05,-Z-.03);                                               // drain pipe
   k.flush(g, false);
 }
+const shadeHex = (col, k) => '#'+new T.Color(col).multiplyScalar(k).getHexString();
 function tower(g, info, c, sp, big, cracked){
   const col = cracked ? '#B9AE9D' : c.pl, dk = cracked ? '#8E8475' : c.pd, FR = '#232329';
   const bh = big ? 1.16 : .84, by = PL-.2-bh/2;
   if (info.shape==='cyl') {
     const r = info.r*.96;
-    put(g, shadeGeo(new T.CylinderGeometry(r,r,PL,48),PL), vmat(col), 0,PL/2,0);
+    put(g, shadeGeo(new T.CylinderGeometry(r,r,PL,48),PL), sp ? vmat(col) : wallMat(c, cracked), 0,PL/2,0);
     cyl(g,r+.05,r+.08,.12,48,dk,0,.06,0); cyl(g,r+.045,r+.045,.06,48,dk,0,PL-.03,0);
     if (sp) { put(g,new T.CylinderGeometry(r+.012,r+.012,bh+.07,64,1,true),FR,0,by,0,false);
       const band = put(g,new T.CylinderGeometry(r+.024,r+.024,bh,64,1,true),signMat(sp,Math.PI*r/bh,true),0,by,0,false); band.rotation.y = -Math.PI/4; }
@@ -981,7 +1061,7 @@ function tower(g, info, c, sp, big, cracked){
     return;
   }
   const X = info.wx-.03, Z = info.wz-.03;
-  put(g, shadeGeo(new T.BoxGeometry(2*X,PL,2*Z),PL), vmat(col), 0,PL/2,0);
+  put(g, shadeGeo(new T.BoxGeometry(2*X,PL,2*Z),PL), sp ? vmat(col) : wallMat(c, cracked), 0,PL/2,0);
   box(g,2*X+.1,.12,2*Z+.1,dk,0,.06,0); box(g,2*X+.09,.06,2*Z+.09,dk,0,PL-.03,0);
   for (const f of ['z','x']) { const B = f==='z' ? Z : X, W = 2*(f==='z' ? X : Z);
     if (sp) {
@@ -2087,7 +2167,7 @@ function spawnNext0(){
   let alongX = Math.random() < .5;
   if (dirBal >= 2) alongX = false; else if (dirBal <= -2) alongX = true;
   dirBal += alongX ? 1 : -1;
-  const b = makeBlock(i, kind, 0, 0, alongX);
+  const b = makeBlock(i, kind, 0, 0, alongX); HOOKS.onSpawn(b);
   // mix of long leaps and awkward short hops; both get more extreme as the trip goes on
   // distance class: very close, middle, or far; a tiny block is never also far in the first few hops
   const gr = i < 3 || b.summit ? .5 : Math.random(), far = gr > .62-.1*Math.min(1,tg) && !(b.tiny && i < 8);
@@ -2479,7 +2559,7 @@ function slash(){
   if (!fruit) return;
   const fy = fruit.g.position.y;
   if (Math.hypot(p.x-fruit.x, p.y+.5-fy, p.z-fruit.z) > REACH) return;
-  slices++; score += 3; updateHud();
+  slices++; score += 3; updateHud(); HOOKS.ev('slice');
   const keep = [p.x,p.y,p.z]; p.x = fruit.x; p.y = fy-.9; p.z = fruit.z; popup('Slice +3', true); [p.x,p.y,p.z] = keep;
   for (const s of [-1,1]) { const h = part(GEO.half,fruit.col,fruit.x,fy,fruit.z,{ vx:-s*.9, vz:s*.9, vy:1.6, g:9, life:.7, spin:s*7 }); h.rotation.y = s>0 ? Math.PI*.75 : -Math.PI*.25; }
   if (!reduce) for (let i=0;i<8;i++) { const a = rnd(0,6.28); part(GEO.spark,pick([fruit.col,'#FFFFFF']),fruit.x,fy,fruit.z,{ vx:Math.cos(a)*1.4, vz:Math.sin(a)*1.4, vy:rnd(.5,2.4), g:8, life:.55, spin:8 }); }
@@ -2534,7 +2614,7 @@ const ZONES = (() => {
     if (!reduce) { for (let k = 0; k < 7; k++) { const a = rnd(0,6.28); part(GEO.spark, pick(['#FFE7A0','#FFFFFF','#FFB703']), P.x, P.y, P.z, { vx:Math.cos(a)*1.6, vz:Math.sin(a)*1.6, vy:rnd(.4,2.2), g:9, life:.4, spin:9 }); }
       for (let k = 0; k < 3; k++) part(GEO.chunk, CITIES[b.city].pd, P.x, P.y, P.z, { vx:rnd(-1,1), vz:rnd(-1,1), vy:rnd(1,2.5), g:10, life:.8, spin:6 }); }
     newAim(b);
-    if (++b.snN >= b.snAt.length) { b.snDone = true; startCollapse(b); }
+    if (++b.snN >= b.snAt.length) { b.snDone = true; startCollapse(b); if (blocks[blocks.length-2] !== b && state !== 'fall' && state !== 'over') HOOKS.ev('escape'); }
   }
   let shots = [];
   const unarm = b => { kill(b.glint); kill(b.laser); kill(b.ldot); b.glint = b.laser = b.ldot = null; };
@@ -2584,7 +2664,7 @@ const ZONES = (() => {
       const keep = [p.x,p.y,p.z]; p.x = P.x; p.y = P.y-.9; p.z = P.z; popup('Shuriken +3', true); [p.x,p.y,p.z] = keep;
       if (!reduce) for (let i = 0; i < 10; i++) { const a = rnd(0,6.28); part(GEO.spark, pick(['#C8402F','#FFFFFF','#FFB703']), P.x, P.y, P.z, { vx:Math.cos(a)*1.6, vz:Math.sin(a)*1.6, vy:rnd(.4,2.4), g:8, life:.55, spin:8 }); }
       blip(1900,.05,'square',.12); blip(240,.14,'sine',.22,.02,90);
-      if (fruit === f) killFruit(); }
+      if (fruit === f) killFruit(); HOOKS.ev('star'); }
     kill(star.m); star = null;
   }
 
@@ -2625,7 +2705,7 @@ const ZONES = (() => {
         if (a.hit && a.hit.alive) { a.hit.alive = false; const pts = a.bull ? 10 : 5; bow.pts += pts; score += pts; updateHud();
           const keep = [p.x,p.y,p.z]; p.x = a.to.x; p.y = a.to.y-.9; p.z = a.to.z; popup(a.bull ? `Bullseye +${pts}` : `Hit +${pts}`, true); [p.x,p.y,p.z] = keep;
           if (!reduce) for (let i = 0; i < 12; i++) { const r = rnd(0,6.28); part(GEO.spark, pick(['#C8402F','#F4E3C6','#FFB703']), a.to.x, a.to.y, a.to.z, { vx:Math.cos(r)*1.8, vz:Math.sin(r)*1.8, vy:rnd(.5,2.6), g:8, life:.6, spin:8 }); }
-          blip(a.bull ? 1318.5 : 987.77,.16,'triangle',.18,0,0,true); a.hit.g.visible = false; }
+          blip(a.bull ? 1318.5 : 987.77,.16,'triangle',.18,0,0,true); a.hit.g.visible = false; HOOKS.ev('arrow'); }
         else blip(180,.1,'sine',.12,0,90); } }
     const busy = bow.arrows.some(a => !a.done);
     if ((bow.left <= 0 && !busy) || bow.t > 9) endBow();
@@ -2648,6 +2728,102 @@ const ZONES = (() => {
     clear(){ endBow(); if (star) { kill(star.m); star = null; } shots.forEach(s => kill(s.m)); shots = [];
       for (const b of blocks) if (b.glint) unarm(b); },
   };
+})();
+
+/* ---------- hooks: daily missions, the best-score flag on the course, slow motion and the streak aura ---------- */
+const HOOKS = (() => {
+  const get = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } };
+  const put = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+  const REWARD = 15, ALL_BONUS = 30;
+  const worldName = i => CITIES[Math.min(i, CITIES.length-1)].name;
+  const POOL = [
+    { id:'perfect', ev:'perfect', goal:15, en:'Land 15 perfect hops', ar:'اهبط ١٥ مرة في المنتصف' },
+    { id:'streak', ev:'streak', goal:4, max:true, en:'Get a ×4 perfect streak', ar:'سلسلة مثالية ×٤' },
+    { id:'world2', ev:'world', goal:2, max:true, en:'Reach '+worldName(2), ar:'اوصل إلى العالم الثالث' },
+    { id:'world4', ev:'world', goal:4, max:true, en:'Reach '+worldName(4), ar:'اوصل إلى العالم الخامس' },
+    { id:'score60', ev:'score', goal:60, max:true, en:'Score 60 in one run', ar:'سجّل ٦٠ نقطة في جولة' },
+    { id:'coins', ev:'coin', goal:8, en:'Collect 8 coins', ar:'اجمع ٨ عملات' },
+    { id:'arrow', ev:'arrow', goal:3, en:'Hit 3 archery targets', ar:'أصب ٣ أهداف بالقوس' },
+    { id:'star', ev:'star', goal:3, en:'Hit 3 shuriken targets', ar:'أصب ٣ أهداف بالنجمة' },
+    { id:'escape', ev:'escape', goal:2, en:'Escape 2 snipers', ar:'انجُ من القنّاص مرتين' },
+    { id:'brand', ev:'brand', goal:3, en:'Land on 3 sponsor buildings', ar:'اهبط على ٣ مباني راعية' },
+    { id:'slice', ev:'slice', goal:3, en:'Slice 3 fruits', ar:'اقطع ٣ فواكه' },
+  ];
+  const today = () => { const d = new Date(Date.now()+3*3600e3); return d.toISOString().slice(0,10); };   // a new set each day, Kuwait time
+  function load(){
+    let m = get('ronin.mis', null);
+    if (!m || m.day !== today()) { const r = seeded([...today()].reduce((a,ch) => a*31+ch.charCodeAt(0), 7)), pool = POOL.slice(), picks = [];
+      while (picks.length < 3) picks.push(pool.splice((r()*pool.length)|0, 1)[0].id);
+      m = { day:today(), picks, prog:{}, done:{}, bonus:false }; put('ronin.mis', m); }
+    return m;
+  }
+  let M = load();
+  const list = () => M.picks.map(id => POOL.find(q => q.id === id)).filter(Boolean);
+  function ev(name, n, max){
+    if (M.day !== today()) M = load();
+    for (const q of list()) { if (q.ev !== name || M.done[q.id]) continue;
+      const was = M.prog[q.id] || 0; M.prog[q.id] = max || q.max ? Math.max(was, n||0) : was + (n||1);
+      if (M.prog[q.id] >= q.goal) { M.done[q.id] = true; coins += REWARD; try { localStorage.setItem('ronin.coins', String(coins)); } catch (e) {}
+        popup('Mission complete! +'+REWARD+' coins', true, 70, .2); blip(783.99,.18,'triangle',.2,.2,0,true); blip(1174.66,.3,'triangle',.2,.32,0,true);
+        if (!M.bonus && list().every(x => M.done[x.id])) { M.bonus = true; coins += ALL_BONUS; popup('All missions done! +'+ALL_BONUS, true, 100, .9); } } }
+    put('ronin.mis', M); paint();
+  }
+  // the missions popover on the start screen and the strip on the end screen
+  function paint(){
+    const rows = list().map(q => { const v = Math.min(q.goal, M.prog[q.id]||0), done = !!M.done[q.id];
+      return `<li class="${done ? 'done' : ''}"><span class="mk">${done ? '✓' : ''}</span><span class="tx">${q.en}<small lang="ar" dir="rtl">${q.ar}</small></span><span class="pg">${v}/${q.goal}</span><i style="width:${100*v/q.goal}%"></i></li>`; }).join('');
+    const n = list().filter(q => M.done[q.id]).length;
+    const pop = $('skMis'); if (pop) pop.innerHTML = `<b>Today's missions</b> · <span lang="ar">مهام اليوم</span><ul>${rows}</ul><small>+${REWARD} coins each · all three +${ALL_BONUS} · new missions every day</small>`;
+    const btn = $('skMisBtn'); if (btn) btn.lastChild.textContent = ` Missions ${n}/3`;
+    const strip = $('finalMis'); if (strip) strip.innerHTML = list().map(q => `<span class="${M.done[q.id] ? 'done' : ''}">${M.done[q.id] ? '✓ ' : ''}${q.en} <b>${Math.min(q.goal, M.prog[q.id]||0)}/${q.goal}</b></span>`).join('');
+  }
+
+  /* the best flag: a gold pennant on the tower where your best run ended */
+  let bestI = get('ronin.bestI', 0), passed = false;
+  let flagTex = null;
+  function flagMat(){ if (flagTex) return flagTex;
+    const c = document.createElement('canvas'); c.width = 256; c.height = 128; const x = c.getContext('2d');
+    x.fillStyle = '#C8402F'; x.beginPath(); x.moveTo(0,0); x.lineTo(256,0); x.lineTo(214,64); x.lineTo(256,128); x.lineTo(0,128); x.fill();
+    x.fillStyle = '#FFE08A'; x.font = '800 56px Unbounded, "Arial Black", sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('BEST', 100, 66);
+    return flagTex = new T.MeshBasicMaterial({ map:new T.CanvasTexture(c), side:T.DoubleSide }); }
+  function onSpawn(b){
+    if (b.i !== bestI || bestI < 4 || b.summit) return;
+    const hx = b.shape==='cyl' ? b.r*.7 : b.wx-.06, hz = b.shape==='cyl' ? b.r*.7 : b.wz-.06, g = new T.Group();
+    g.position.set(hx, b.h, hz); b.g.add(g);                       // the back corner, clear of the landing spot
+    cyl(g,.018,.018,.9,8,'#3A2414',0,.45,0); cyl(g,.035,.035,.03,10,'#F2C14E',0,.91,0,false);
+    const f = new T.Mesh(new T.PlaneGeometry(.46,.23), flagMat()); f.position.set(-.17,.76,.17); f.rotation.y = -3*Math.PI/4; g.add(f); b.flag = f;
+  }
+  function onLand(b){
+    ev('world', b.city, true);
+    if (!passed && bestI >= 4 && b.i > bestI) { passed = true; popup('Past your best!', true, 60, .15); sparkle(18, ['#FFE08A','#C8402F','#FFFFFF']); blip(1046.5,.2,'triangle',.2,.1,0,true); blip(1567.98,.35,'triangle',.2,.22,0,true); }
+  }
+  function onOver(i){ if (i > bestI) { bestI = i; put('ronin.bestI', i); } ev('score', score, true); passed = false; }
+
+  /* slow motion and a small camera push on big moments */
+  let slow = 0, slowK = 1, punch = 0;
+  function juice(k, dur, pz){ if (reduce) return; slowK = k; slow = dur; punch = Math.max(punch, pz||0); }
+  function scale(dt){ if (slow > 0) { slow -= dt; return slowK; } return 1; }
+
+  /* the streak aura: a glow under the fighter that heats up with the streak */
+  const aura = new T.Mesh(new T.PlaneGeometry(1.2,1.2), new T.MeshBasicMaterial({ map:null, transparent:true, opacity:0, blending:T.AdditiveBlending, depthWrite:false }));
+  aura.rotation.x = -Math.PI/2; scene.add(aura);
+  { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'), g = x.createRadialGradient(64,64,10,64,64,64);
+    g.addColorStop(0,'rgba(255,255,255,.95)'); g.addColorStop(.45,'rgba(255,255,255,.4)'); g.addColorStop(1,'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0,0,128,128);
+    aura.material.map = new T.CanvasTexture(c); }
+  let auraAcc = 0;
+  function tick(dt){
+    punch *= Math.exp(-dt*5);
+    const tier = combo >= 10 ? 3 : combo >= 6 ? 2 : combo >= 3 ? 1 : 0, cols = [null,'#FFC53D','#FF5A1F','#B66BFF'];
+    const on = tier && (state==='idle' || state==='charge' || state==='jump');
+    aura.material.opacity += ((on ? .75 : 0) - aura.material.opacity)*Math.min(1, dt*8);
+    if (tier) aura.material.color.set(cols[tier]);
+    aura.position.set(p.x, (state==='jump' ? p.y : (blocks[blocks.length-2] ? blocks[blocks.length-2].top : p.y))+.01, p.z);
+    aura.scale.setScalar(.8 + .25*tier + .06*Math.sin(time*9));
+    if (on && !reduce) { auraAcc += dt*(4+tier*5); while (auraAcc >= 1) { auraAcc--;
+      part(GEO.spark, cols[tier], p.x+rnd(-.25,.25), p.y+rnd(0,.3), p.z+rnd(-.25,.25), { vy:rnd(.8,1.8), g:-.5, life:rnd(.4,.7), spin:6, op:.9 }); } }
+  }
+  window.RH_MISSIONS = paint;          // the start-screen styling script builds the missions panel later and calls this
+  return { ev, paint, onSpawn, onLand, onOver, juice, scale, tick, punch:() => punch };
 })();
 
 /* ---------- jump trail ---------- */
@@ -2719,7 +2895,7 @@ function land(){
   b.land = 0; hops++;
   if (b.sponsor && runAds[b.sponsor]) runAds[b.sponsor][1]++;
   if (j.info.dist <= PERFECT) {
-    combo++; topStreak = Math.max(topStreak, combo);
+    combo++; topStreak = Math.max(topStreak, combo); HOOKS.ev('perfect'); HOOKS.ev('streak', combo, true); if (combo >= 3) HOOKS.juice(.4, .22, .07);
     const pts = 2*combo; score += pts;
     popup(combo>1 ? `Perfect ×${combo}  +${pts}` : `Perfect +${pts}`, true);
     ringFx(b); sparkle(6+Math.min(combo,6)*2, [c.accent,'#FFB703','#FFFFFF']);
@@ -2727,20 +2903,21 @@ function land(){
     blip(n,.4,c.wave,.24,0,0,true); blip(n*2,.25,'sine',.06,.03,0,true); thud();
   } else {
     combo = 0; score += 1; thud();
-    if (j.info.margin < EDGE) { wob = .45; popup('Close call  +1', false); blip(900,.08,'square',.035,.05); }
+    if (j.info.margin < EDGE) { wob = .45; HOOKS.juice(.35, .28, .05); popup('Close call  +1', false); blip(900,.08,'square',.035,.05); }
     else popup('+1', false);
   }
   if (b.coin) {
-    if (j.info.dist <= .36) { coins++; runCoins++; try { localStorage.setItem('ronin.coins', String(coins)); } catch (e) {}
+    if (j.info.dist <= .36) { coins++; runCoins++; HOOKS.ev('coin'); try { localStorage.setItem('ronin.coins', String(coins)); } catch (e) {}
       popup('+1 coin', false, 24, .12); blip(1318.5,.09,'square',.05,.05); blip(1760,.16,'square',.05,.12); }
     b.g.remove(b.coin); b.coin.traverse(c => { if (c.geometry) c.geometry.dispose(); }); b.coin = null;
   }
-  if (b.brand) { score += 10; b.doorT = 0; popup(`${b.brand} +10`, true, 34, .12); sparkle(12, [BR.gold2,'#FFFFFF',BR.gold]); blip(1046.5,.18,'sine',.12,.08,0,true); blip(1568,.3,'sine',.1,.18,0,true); }
+  if (b.brand) { HOOKS.ev('brand'); score += 10; b.doorT = 0; popup(`${b.brand} +10`, true, 34, .12); sparkle(12, [BR.gold2,'#FFFFFF',BR.gold]); blip(1046.5,.18,'sine',.12,.08,0,true); blip(1568,.3,'sine',.1,.18,0,true); }
   if (b.collapse && !hinted.collapse) { hinted.collapse = true; popup('Cracked tower: it falls when you jump', false, -28, .15); }
   if (b.crumble) { b.crT = 0; popup(b.crHint || 'Loose tile, hurry!', false, -26, .1); }
   if (b.sniper && b.snT === undefined) ZONES.armSniper(b);
   if (b.boost) { popup(b.boostHint || 'Drum boost: hold shorter!', false, -26, .1); blip(110,.25,'sine',.3,0,60); }
   if (b.city !== cityIdx) arrive(b.city, b.i);
+  HOOKS.onLand(b);
   dwellT = 0;
   if (b.dwell) popup('Stay for +10', false, -26, .25);
   spawnNext();
@@ -2771,6 +2948,7 @@ function gameOver(){
   $('finalCities').textContent = (champs ? `Champion ×${champs}. ` : '') + 'Worlds reached: ' + stamps.map(s => CITIES.find(c => c.id===s).name).join(', ');
   $('finalCheer').innerHTML = cheer(score, isBest);
   $('best').textContent = best;
+  HOOKS.onOver(blocks[blocks.length-2] ? blocks[blocks.length-2].i : 0); HOOKS.paint();
   CONTEST.finish(score, hops);
   app.classList.remove('playing'); $('over').hidden = false; $('againBtn').focus({ preventScroll:true });
 }
@@ -2913,7 +3091,7 @@ function update(dt){
     const v = new T.Vector3(p.x, p.y+.62, p.z).applyMatrix4(camera.matrixWorldInverse);
     const zf = 1 + 2.3*focus; camera.translateX(v.x*focus); camera.translateY((v.y - .1*VH/zf)*focus);
     camera.zoom = 1 + 2.3*focus; camera.updateProjectionMatrix(); camera.updateMatrixWorld();
-  } else if (camera.zoom !== 1) { camera.zoom = 1; camera.updateProjectionMatrix(); }
+  } else { const z = 1+HOOKS.punch(); if (Math.abs(camera.zoom-z) > 1e-4) { camera.zoom = z; camera.updateProjectionMatrix(); } }
   sun.position.set(cam.x-13.5, 15, cam.z+4.5); sun.target.position.set(cam.x, 0, cam.z);
   ground.position.set(cam.x, 0, cam.z);
 
@@ -2927,6 +3105,7 @@ function update(dt){
   }
   BD.tick(dt);
   ZONES.tick(dt);
+  HOOKS.tick(dt);
 
   for (const q of parts) {
     q.t += dt; const k = q.t/q.life;
@@ -2940,7 +3119,7 @@ function update(dt){
 }
 function frame(ts){
   const dt = Math.min(.05, (ts-last)/1000 || 0); last = ts;
-  update(dt); renderer.render(scene, camera);
+  update(dt*HOOKS.scale(dt)); renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }
 
@@ -3248,10 +3427,14 @@ if (hot && hot.ready) hot.ready(start); else start((hot && hot.data) || {});
   const links = el('div', { class:'sklinks' }); menu.appendChild(links);
   const hb = $('homeBtn'); if (hb) { links.appendChild(hb); hb.innerHTML = `${SV.phone} Save to phone`; }
   const how = el('button', { type:'button', id:'skHowBtn' }, `${SV.help} How to play`); links.appendChild(how);
+  const misB = el('button', { type:'button', id:'skMisBtn' }, `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/></svg> Missions`); links.appendChild(misB);
+  const misP = el('div', { id:'skMis', hidden:'' }); menu.appendChild(misP);
+  misB.addEventListener('click', e => { e.stopPropagation(); misP.hidden = !misP.hidden; $('skHow').hidden = true; });
+  for (const ev of ['pointerdown','touchstart','mousedown']) misB.addEventListener(ev, e => e.stopPropagation(), { passive:true });
   const howText = menu.querySelector('p:not([id]):not(.note)');
   const pop = el('div', { id:'skHow', hidden:'' }, '<b>Hold</b> anywhere to charge, <b>release</b> to hop. Land dead centre for streaks and coins. Tap again in mid-air to slice fruit or throw a shuriken at targets. Watch for the sniper’s red dot: hop off before his shots reach the top. On an Archer’s Tower, tap when the sight is on a target. Every 10 hops opens the next world.<br><span lang="ar" dir="rtl" style="display:block;margin-top:8px">اضغط مطوّلاً ثم اترك لتقفز. اهبط في المنتصف تماماً لتجمع السلسلة والعملات. كل ١٠ قفزات تفتح عالماً جديداً.</span>');
   menu.appendChild(pop);
-  how.addEventListener('click', e => { e.stopPropagation(); pop.hidden = !pop.hidden; });
+  how.addEventListener('click', e => { e.stopPropagation(); pop.hidden = !pop.hidden; misP.hidden = true; }); if (window.RH_MISSIONS) window.RH_MISSIONS();
   for (const ev of ['pointerdown','touchstart','mousedown']) how.addEventListener(ev, e => e.stopPropagation(), { passive:true });
 
   // best seal + which screen is showing
