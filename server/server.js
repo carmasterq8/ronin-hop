@@ -115,11 +115,15 @@ async function board() {
 }
 
 async function submit(body) {
-  if (Date.now() >= ENDS_AT.getTime()) return [403, { error: 'closed' }];
   const name = cleanName(body.name), phone = cleanPhone(body.phone);
   const score = Number(body.score), hops = Number(body.hops);
   if (name.length < 2) return [400, { error: 'name' }];
   if (!phone) return [400, { error: 'phone' }];
+  if (Date.now() >= ENDS_AT.getTime()) {   // contest over: winners stay frozen, players still sign up for the next one
+    await pool.query(`insert into players (phone, name, games) values ($1,$2,1)
+      on conflict (phone) do update set name = excluded.name, games = players.games + 1, updated_at = now()`, [phone, name]);
+    return [200, Object.assign({ saved: true }, await board())];
+  }
   const tok = readToken(body.token);
   if (!tok || Date.now() - tok.started > 3 * 3600e3) return [400, { error: 'token' }];
   if (!plausible(score, hops, (Date.now() - tok.started) / 1000)) return [400, { error: 'score' }];

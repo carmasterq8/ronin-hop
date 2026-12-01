@@ -339,6 +339,8 @@ body{font-family:var(--body)}
 #over .facts span:nth-child(2){border-left:0!important}
 #over .facts b{font:800 22px/1.15 var(--display)!important;color:var(--ivory);letter-spacing:0}
 #finalCities{font:400 12px var(--body);color:var(--mute);margin:0}
+#skPick .arrow{position:relative}#skPick .arrow::after{content:"";position:absolute;inset:-6px}
+#finalCheer{font:600 14px/1.35 var(--body);color:var(--gold);margin:6px 0 0;text-align:center}#finalCheer:empty{display:none}#finalCheer:not(:empty)~#finalCities{display:none}#over #againBtn{position:sticky;bottom:0;z-index:2;flex:none}#finalCheer span{display:block;font-weight:500;font-size:13px;color:var(--mute)}
 #overContest{margin:0;padding:14px 12px 10px!important;border:0!important;border-radius:18px;background:rgba(245,236,220,.035)!important;box-shadow:inset 0 0 0 1px rgba(233,194,115,.25);color:var(--ivory);text-align:left}
 #overContest>strong{display:block;text-align:center;color:var(--gold)!important;font:600 11px var(--body)!important;letter-spacing:.2em;text-transform:uppercase}
 #ocMsg{font:400 12.5px var(--body);color:var(--mute);text-align:center;margin:4px 0 0}
@@ -472,6 +474,7 @@ body{font-family:var(--body)}
   <section class="sheet" id="over" hidden aria-labelledby="overTitle">
     <h2 id="overTitle">Journey over</h2>
     <div class="big" id="finalScore">0</div>
+    <p id="finalCheer" aria-live="polite"></p>
     <div class="facts">
       <span>Best <b id="finalBest">0</b></span>
       <span>Hops <b id="finalHops">0</b></span>
@@ -2318,6 +2321,14 @@ function land(){
   else if (b.ice) { state = 'slide'; slide = { vx:j.dx*1.7, vz:j.dz*1.7 }; whoosh(.5,2600,900,.07); } else state = 'idle';
   updateHud();
 }
+// one encouraging line under the score: never blame, always point at the next try
+function cheer(sc, isBest){
+  if (isBest && sc > 0) return '';                                   // the NEW BEST seal already says it
+  const gap = best - sc;
+  if (sc < 3) return 'Tip: hold longer to hop farther.<span lang="ar" dir="rtl">اضغط مطولاً لتقفز أبعد</span>';
+  if (gap <= 5) return 'So close! Only ' + (gap + 1) + ' more to beat your best.<span lang="ar" dir="rtl">قريب جداً! ' + (gap + 1) + ' نقاط فقط لتكسر رقمك</span>';
+  return 'Nice run! Your best is ' + best + '. Go again.<span lang="ar" dir="rtl">أحسنت! رقمك ' + best + ' — جرّب مرة ثانية</span>';
+}
 function gameOver(){
   state = 'over';
   const isBest = score > best;
@@ -2330,6 +2341,7 @@ function gameOver(){
   $('finalAds').hidden = !owner; $('finalAds').textContent = ads.length ? 'Sponsor spots (shown/landed on): ' + ads.join(' · ') : '';
   if (owner) COUNT.read().then(([d, g, h]) => { $('finalAds').textContent = 'Devices: ' + (d == null ? '–' : d) + ' · Games played: ' + (g == null ? '–' : g) + ' · Saved to phone: ' + (h == null ? 0 : h) + (ads.length ? ' · Sponsor spots (shown/landed on): ' + ads.join(' · ') : ''); });
   $('finalCities').textContent = (champs ? `Champion ×${champs}. ` : '') + 'Worlds reached: ' + stamps.map(s => CITIES.find(c => c.id===s).name).join(', ');
+  $('finalCheer').innerHTML = cheer(score, isBest);
   $('best').textContent = best;
   CONTEST.finish(score, hops);
   app.classList.remove('playing'); $('over').hidden = false; $('againBtn').focus({ preventScroll:true });
@@ -2525,8 +2537,21 @@ const CONTEST = (() => {
     if (!b) return;
     open = b.open; if (b.top) boardTop = b.top;
     $('lead').hidden = !(b.top && b.top.length);
-    if (b.top && b.top.length) $('lead').textContent = (open ? 'Leader: ' : 'Contest closed. Winner: ') + b.top[0].name + ' with ' + b.top[0].score + (b.players > 1 ? ' · ' + b.players + ' players' : '');
-    if (!open) { $('joinForm').hidden = true; $('joined').hidden = true; }
+    if (b.top && b.top.length) $('lead').textContent = open ? 'Leader: ' + b.top[0].name + ' with ' + b.top[0].score + (b.players > 1 ? ' · ' + b.players + ' players' : '') : '';
+    if (!open) ended(b);
+  }
+  // after 30 Nov: the card shows the winners, and the form signs players up for the next contest
+  function ended(b) {
+    const c = $('contest'); if (c.classList.contains('ended')) return;
+    c.classList.add('ended');
+    const k = c.querySelector('.skc');
+    if (k) k.innerHTML = '<div><span class="k">Murei Garage Contest</span><b>The winners</b><span class="ar" lang="ar">الفائزون</span></div><span class="sk-seal days"><b style="font:inherit">✓</b><small>ENDED</small></span>';
+    c.querySelectorAll('.prizes li').forEach((li, i) => { const w = (b.top || [])[i], s = li.querySelectorAll('span');
+      if (w && s.length > 1) { s[1].textContent = s[0].textContent; s[0].textContent = w.name; s[0].dir = 'auto'; s[1].removeAttribute('lang'); s[1].removeAttribute('dir'); } });
+    $('lead').hidden = false;
+    $('lead').textContent = 'Thanks to ' + (b.players || 'all') + ' players! ' + (me ? 'You are signed up for the next contest. · أنت مسجّل للمسابقة القادمة' : 'Leave your name and number to join the next contest. · سجّل للمسابقة القادمة');
+    const note = $('joinForm').querySelector('small'); if (note) note.textContent = 'We only use your number to tell you about the next contest and to contact winners. It is never shown.';
+    $('ocJoin').textContent = 'Join the next contest · سجّل للمسابقة القادمة';
   }
   // someone passed this player's top-3 score since the last visit: say so on the start screen
   function notices() {
@@ -2627,11 +2652,18 @@ const CONTEST = (() => {
       if (!API) { box.hidden = true; return; }
       box.hidden = false; $('ocJoin').hidden = true; $('ocAlert').hidden = true; list($('ocTop'), []);
       const show = b => { lead(b); list($('ocTop'), b.top); alertState(); };
-      if (!me || !open) {
-        if (open) keep(score, hops);
-        msg.textContent = !open ? 'The contest is closed.' : score > 0 ? 'Enter your name and this score of ' + score + ' goes on the board. · اكتب اسمك لتسجيل نتيجتك' : 'Add your name on the start screen to enter the contest.';
-        $('ocJoin').hidden = !open;
-        call('/api/board').then(r => { if (r.ok) { show(r.j); if (!r.j.open) { msg.textContent = 'The contest is closed.'; $('ocJoin').hidden = true; } } }).catch(() => {});
+      if (!open) {          // contest over: show the winners; signed-up players are counted for the next contest
+        msg.textContent = me ? me.name + ', you are signed up for the next contest. The winners:' : 'The contest has ended. Add your name to join the next one. The winners:';
+        $('ocJoin').hidden = !!me;
+        call('/api/board').then(r => r.ok && show(r.j)).catch(() => {});
+        if (me && !busy) { busy = true; send(score, hops).catch(() => {}).then(() => { busy = false; }); }
+        return;
+      }
+      if (!me) {
+        keep(score, hops);
+        msg.textContent = score > 0 ? 'Enter your name and this score of ' + score + ' goes on the board. · اكتب اسمك لتسجيل نتيجتك' : 'Add your name on the start screen to enter the contest.';
+        $('ocJoin').hidden = false;
+        call('/api/board').then(r => { if (r.ok) { show(r.j); if (!r.j.open) { msg.textContent = 'The contest has ended. Add your name to join the next one. The winners:'; } } }).catch(() => {});
         return;
       }
       if (score <= 0 && !get('ronin.pending')) { msg.textContent = 'No points this run. Only your best score counts.'; call('/api/board').then(r => r.ok && show(r.j)).catch(() => {}); return; }
