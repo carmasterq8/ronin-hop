@@ -24,6 +24,12 @@ async function migrate() {
     games integer not null default 0, best_at timestamptz, created_at timestamptz not null default now(), updated_at timestamptz not null default now())`);
   await pool.query(`create table if not exists used_runs (nonce text primary key, at timestamptz not null default now())`);
   await pool.query(`create index if not exists players_rank on players (best desc, best_at asc)`);
+  // weekly challenge (after the November contest): each player's best of the current week, plus each finished week's winner
+  await pool.query(`alter table players add column if not exists week text not null default ''`);
+  await pool.query(`alter table players add column if not exists week_best integer not null default 0`);
+  await pool.query(`alter table players add column if not exists week_at timestamptz`);
+  await pool.query(`create index if not exists players_week on players (week, week_best desc, week_at asc)`);
+  await pool.query(`create table if not exists weekly_winners (week text primary key, name text not null, phone text not null, score integer not null, at timestamptz not null default now())`);
   await pool.query('delete from players where phone = $1', [TEST_PHONE]);   // entry used for live checks, cleared on every start
   // record alerts: push subscriptions per player, and notices shown inside the game
   await pool.query(`create table if not exists settings (k text primary key, v text not null)`);
@@ -107,7 +113,28 @@ function limited(ip, max = 40) {
   return h.length > max;
 }
 
+const PRIZE = process.env.WEEKLY_PRIZE || 'Free oil change at Murei Garage';
+const PRIZE_AR = process.env.WEEKLY_PRIZE_AR || 'تغيير زيت مجاني في كراج مرعي';
+const weekEnd = () => { const k = weekKey(); return new Date(Date.parse(k + 'T00:00:00+03:00') + 7*864e5); };
+const prevWeek = () => weekKey(new Date(Date.now() - 7*864e5));
+async function keepWinner() {          // the first call in a new week records last week's winner before anyone's week rolls over
+  const pw = prevWeek(), has = await pool.query('select 1 from weekly_winners where week = $1', [pw]);
+  if (has.rowCount) return;
+  const w = await pool.query('select name, phone, week_best from players where week = $1 and week_best > 0 order by week_best desc, week_at asc limit 1', [pw]);
+  if (w.rowCount) await pool.query('insert into weekly_winners (week, name, phone, score) values ($1,$2,$3,$4) on conflict do nothing', [pw, w.rows[0].name, w.rows[0].phone, w.rows[0].week_best]);
+}
+async function weeklyBoard() {
+  await keepWinner();
+  const wk = weekKey();
+  const [top, n, last] = await Promise.all([
+    pool.query('select name, week_best from players where week = $1 and week_best > 0 order by week_best desc, week_at asc limit $2', [wk, TOP_N]),
+    pool.query('select count(*)::int as n from players where week = $1 and week_best > 0', [wk]),
+    pool.query('select name, score from weekly_winners order by week desc limit 1')]);
+  return { open: true, weekly: true, week: wk, endsAt: weekEnd().toISOString(), players: n.rows[0].n, prize: PRIZE, prizeAr: PRIZE_AR,
+    last: last.rowCount ? { name: last.rows[0].name, score: last.rows[0].score } : null, top: top.rows.map(r => ({ name: r.name, score: r.week_best })) };
+}
 async function board() {
+  if (Date.now() >= ENDS_AT.getTime()) return weeklyBoard();
   const [top, n] = await Promise.all([
     pool.query('select name, best from players where best > 0 order by best desc, best_at asc limit $1', [TOP_N]),
     pool.query('select count(*)::int as n from players where best > 0')]);
@@ -119,16 +146,21 @@ async function submit(body) {
   const score = Number(body.score), hops = Number(body.hops);
   if (name.length < 2) return [400, { error: 'name' }];
   if (!phone) return [400, { error: 'phone' }];
-  if (Date.now() >= ENDS_AT.getTime()) {   // contest over: winners stay frozen, players still sign up for the next one
-    await pool.query(`insert into players (phone, name, games) values ($1,$2,1)
-      on conflict (phone) do update set name = excluded.name, games = players.games + 1, updated_at = now()`, [phone, name]);
-    return [200, Object.assign({ saved: true }, await board())];
-  }
   const tok = readToken(body.token);
   if (!tok || Date.now() - tok.started > 3 * 3600e3) return [400, { error: 'token' }];
   if (!plausible(score, hops, (Date.now() - tok.started) / 1000)) return [400, { error: 'score' }];
-  const used = await pool.query('insert into used_runs (nonce) values ($1) on conflict do nothing', [tok.nonce]);
-  if (!used.rowCount) return [409, { error: 'used' }];
+  if (Date.now() >= ENDS_AT.getTime()) {   // after the contest: the November winners stay frozen; scores go to the weekly challenge
+    await keepWinner();
+    const wk = weekKey();
+    const r = await pool.query(`insert into players (phone, name, games, week, week_best, week_at) values ($1,$2,1,$3,$4,now())
+      on conflict (phone) do update set name = excluded.name, games = players.games + 1, updated_at = now(),
+        week_best = case when players.week = $3 then greatest(players.week_best, $4) else $4 end,
+        week_at = case when players.week <> $3 or $4 > players.week_best then now() else players.week_at end, week = $3
+      returning week_best, week_at`, [phone, name, wk, score]);
+    const me = r.rows[0], rank = await pool.query('select count(*)::int + 1 as rank from players where week = $3 and (week_best > $1 or (week_best = $1 and week_at < $2))', [me.week_best, me.week_at, wk]);
+    return [200, Object.assign({ best: me.week_best, rank: rank.rows[0].rank }, await weeklyBoard())];
+  }
+  await pool.query('insert into used_runs (nonce) values ($1) on conflict do nothing', [tok.nonce]);   // a run may send again after a continue; best scores only go up
   const before = phone === TEST_PHONE ? [] : (await pool.query('select phone, name, best, best_at from players where best > 0 order by best desc, best_at asc limit 3')).rows;
   const was = await pool.query('select best from players where phone = $1', [phone]), oldBest = was.rowCount ? was.rows[0].best : 0;
   const r = await pool.query(`insert into players (phone, name, best, best_hops, games, best_at) values ($1,$2,$3,$4,1,now())
@@ -210,9 +242,16 @@ async function adminPage(key) {
   return `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Ronin Hop contest</title>
 <style>body{font:15px system-ui,sans-serif;margin:16px;color:#16181d}table{border-collapse:collapse;width:100%}td,th{padding:8px 6px;border-bottom:1px solid #ddd;text-align:left}th{font-size:12px;text-transform:uppercase;letter-spacing:.06em}</style>
 <h1>Ronin Hop contest</h1><p>${r.rows.length} players · closes ${ENDS_AT.toLocaleString('en-GB', { timeZone: 'Asia/Kuwait' })} (Kuwait time)</p>
-<div style="overflow-x:auto"><table><tr><th>#</th><th>Name</th><th>Phone</th><th>Best</th><th>Hops</th><th>Games</th><th>Record set</th><th></th></tr>${rows}</table></div>`;
+<div style="overflow-x:auto"><table><tr><th>#</th><th>Name</th><th>Phone</th><th>Best</th><th>Hops</th><th>Games</th><th>Record set</th><th></th></tr>${rows}</table></div>${await weeklyAdmin()}`;
 }
 
+async function weeklyAdmin() {
+  const wk = weekKey(), [cur, win] = await Promise.all([
+    pool.query('select name, phone, week_best from players where week = $1 and week_best > 0 order by week_best desc, week_at asc limit 20', [wk]),
+    pool.query('select week, name, phone, score from weekly_winners order by week desc limit 20')]);
+  const t = (rows, cols) => `<div style="overflow-x:auto"><table>${rows.map(r => '<tr>' + cols.map(c => `<td>${esc(r[c])}</td>`).join('') + '</tr>').join('')}</table></div>`;
+  return `<h2>This week (from ${wk}) · prize: ${esc(PRIZE)}</h2>${t(cur.rows, ['name','phone','week_best'])}<h2>Weekly winners</h2>${t(win.rows, ['week','name','phone','score'])}`;
+}
 const keyOk = k => !!ADMIN_KEY && k.length === ADMIN_KEY.length && crypto.timingSafeEqual(Buffer.from(k), Buffer.from(ADMIN_KEY));
 function readRaw(req) {
   return new Promise((res, rej) => { let b = ''; req.on('data', c => { b += c; if (b.length > 4000) { rej(new Error('big')); req.destroy(); } }); req.on('end', () => res(b)); req.on('error', rej); });
