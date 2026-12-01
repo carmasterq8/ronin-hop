@@ -109,6 +109,7 @@ button:focus-visible{outline:3px solid var(--sun);outline-offset:3px}
 .passport ol{gap:6px}
 .stamp{width:42px;height:42px;font-size:12px}
 .stamp small{font-size:7.5px}
+.stamp{width:min(42px,calc((100vw - 74px)/8));height:auto;aspect-ratio:1}
 /* atmosphere layers: #sky sits behind the 3D stage, #rain and #flash in front of it */
 #sky,#rain,#flash,#champ{position:absolute;inset:0;pointer-events:none}
 #sky{opacity:0;transition:opacity 1.4s}
@@ -434,7 +435,8 @@ body{font-family:var(--body)}
       <li class="stamp" id="st-castle" aria-label="Snow Castle">IV<small>castle</small></li>
       <li class="stamp" id="st-storm" aria-label="Storm Cliffs">V<small>storm</small></li>
       <li class="stamp" id="st-forge" aria-label="Dragon Volcano">VI<small>volcano</small></li>
-      <li class="stamp" id="st-sky" aria-label="Sky Shrine">VII<small>sky</small></li>
+      <li class="stamp" id="st-neon" aria-label="Neon City">VII<small>neon</small></li>
+      <li class="stamp" id="st-sky" aria-label="Sky Shrine">VIII<small>sky</small></li>
     </ol>
   </footer>
 
@@ -544,6 +546,9 @@ const CITIES = [
   { id:'forge', pl:'#5E4A4C', pd:'#3E2F31', name:'Dragon Volcano', bg1:'#E8824A', bg2:'#541819', shadow:'#220606', ink:'#2A0D0C', hud:'#FFF1E0', accent:'#C8402F',
     notes:[523.25,554.37,659.25,698.46,783.99,1046.5,1108.73,1318.51], wave:'triangle', tough:.7, fx:'ember', sunI:.6, hemiI:.52, lc:'#FFC08F',
     first:'basalt', kinds:['basalt','crust','geyser','brazier','obsidian','crust','geyser','billboard'] },
+  { id:'neon', pl:'#3A3470', pd:'#262150', name:'Neon City', bg1:'#5B3B9E', bg2:'#120D33', shadow:'#05031A', ink:'#140F33', hud:'#F4F0FF', accent:'#FF3DAE',
+    notes:[523.25,622.25,698.46,783.99,932.33,1046.5,1244.51,1396.91], wave:'square', tough:.85, fx:'rain', sunI:.42, hemiI:.62, lc:'#C9B8FF',
+    first:'neoncube', kinds:['neoncube','vending','holo','ramen','neoncube','vending','billboard'] },
   { id:'sky', pl:'#8E86D6', pd:'#6A62B8', name:'Sky Shrine', bg1:'#7168C8', bg2:'#17133F', shadow:'#0B0930', ink:'#1B1646', hud:'#FFF6DA', accent:'#C8402F',
     notes:[659.25,783.99,880,987.77,1174.66,1318.51,1567.98,1760], wave:'sine', tough:1, fx:'star', sunI:.52, hemiI:.64, lc:'#D8D4FF',
     first:'cloud', kinds:['cloud','gate','starlamp','kite','bell','glass','stardust','kite','billboard'] },
@@ -579,6 +584,168 @@ scene.add(sun); scene.add(sun.target);
 const groundMat = new T.ShadowMaterial({ opacity:.24, color:0x2F5A3C });
 const ground = new T.Mesh(new T.PlaneGeometry(80,80), groundMat);
 ground.rotation.x = -Math.PI/2; ground.receiveShadow = true; scene.add(ground);
+
+/* ---------- backdrop: a far landscape for each world, drawn behind the towers ----------
+   Layers hang on the camera, so they stay put on screen; they slide sideways a little as the camera
+   moves (far layers less), which gives depth. Each layer is one merged mesh that fades into mist at its foot. */
+scene.add(camera);
+const BD = (() => {
+  const TWID = 28, R = new T.Vector3(), cB2 = new T.Color();
+  const VS = 'varying float vy; void main(){ vy = position.y; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }';
+  const FS = 'uniform vec3 c; uniform float a, y0, y1; varying float vy; void main(){ gl_FragColor = vec4(c, a*smoothstep(y0,y1,vy)); }';
+  const fadeMat = (col, y0, y1) => new T.ShaderMaterial({ uniforms:{ c:{ value:new T.Color(col) }, a:{ value:0 }, y0:{ value:y0 }, y1:{ value:y1 } },
+    vertexShader:VS, fragmentShader:FS, transparent:true, depthWrite:false });
+  let glowTex = null;
+  const glow = () => { if (glowTex) return glowTex; const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d');
+    const g = x.createRadialGradient(64,64,0,64,64,64); g.addColorStop(0,'rgba(255,255,255,1)'); g.addColorStop(.25,'rgba(255,255,255,.55)'); g.addColorStop(1,'rgba(255,255,255,0)');
+    x.fillStyle = g; x.fillRect(0,0,128,128); return glowTex = new T.CanvasTexture(c); };
+  const glowMat = col => new T.MeshBasicMaterial({ map:glow(), color:col, transparent:true, opacity:0, blending:T.AdditiveBlending, depthWrite:false });
+  const solidMat = col => new T.MeshBasicMaterial({ color:col, transparent:true, opacity:0, depthWrite:false });
+  const mix = (a, b, t) => '#'+new T.Color(a).lerp(cB2.set(b), t).getHexString();
+
+  // shape helpers: every helper pushes T.Shape objects into list L, inside x in [0, TWID)
+  const ridge = (L, base, amp, f, ph, rough) => {           // a periodic mountain line, closed far below
+    const s = new T.Shape(), n = 140; s.moveTo(0, base-9);
+    for (let k = 0; k <= n; k++) { const x = TWID*k/n, t = x/TWID*Math.PI*2;
+      let y = base + amp*(.55*Math.sin(t*f+ph) + .3*Math.sin(t*f*2.3+ph*1.7) + .15*Math.sin(t*f*5+ph*.3));
+      if (rough) y += rough*(Math.sin(t*37+ph)*.5+Math.sin(t*71)*.5); s.lineTo(x, y); }
+    s.lineTo(TWID, base-9); s.lineTo(0, base-9); L.push(s); };
+  const poly = (L, pts) => { const s = new T.Shape(); s.moveTo(pts[0][0], pts[0][1]); for (const p of pts.slice(1)) s.lineTo(p[0], p[1]); L.push(s); };
+  const rect = (L, x, y, w, h) => poly(L, [[x,y],[x+w,y],[x+w,y+h],[x,y+h]]);
+  const disc = (L, x, y, r, n) => { const s = new T.Shape(); s.absarc(x, y, r, 0, Math.PI*2, false); L.push(s); };
+  const pagoda = (L, x, y, s, tiers) => { for (let k = 0; k < tiers; k++) { const w = s*(1-k*.16), yy = y+k*s*.62;
+      rect(L, x-w*.32, yy, w*.64, s*.42); poly(L, [[x-w*.62,yy+s*.38],[x+w*.62,yy+s*.38],[x+w*.4,yy+s*.62],[x-w*.4,yy+s*.62]]); }
+    rect(L, x-s*.025, y+tiers*s*.62, s*.05, s*.5); };
+  const torii = (L, x, y, s) => { rect(L, x-s*.42, y, s*.07, s); rect(L, x+s*.35, y, s*.07, s);
+    poly(L, [[x-s*.62,y+s*.94],[x+s*.62,y+s*.94],[x+s*.55,y+s*1.06],[x-s*.55,y+s*1.06]]); rect(L, x-s*.45, y+s*.72, s*.9, s*.07); };
+  const pine = (L, x, y, s) => { for (let k = 0; k < 3; k++) poly(L, [[x-s*(.5-k*.12),y+k*s*.38],[x+s*(.5-k*.12),y+k*s*.38],[x,y+s*(.75+k*.38)]]); rect(L, x-s*.05, y-s*.2, s*.1, s*.25); };
+  const keep = (L, x, y, s) => { rect(L, x-s*.5, y, s, s*.5); for (let k = 0; k < 3; k++) { const w = s*(1.25-k*.3), yy = y+s*.5+k*s*.42;
+      poly(L, [[x-w*.6,yy],[x+w*.6,yy],[x+w*.38,yy+s*.2],[x-w*.38,yy+s*.2]]); rect(L, x-w*.34, yy+s*.2, w*.68, s*.22); }
+    poly(L, [[x-s*.3,y+s*1.76],[x+s*.3,y+s*1.76],[x,y+s*2.05]]); };
+  const island = (L, x, y, s) => { poly(L, [[x-s,y],[x+s,y],[x+s*.55,y-s*.35],[x+s*.2,y-s*.9],[x-s*.1,y-s*1.25],[x-s*.4,y-s*.6]]); rect(L, x-s, y, s*2, s*.12); };
+  const cloud = (L, x, y, s) => { for (const [dx,dy,r] of [[0,0,.5],[.5,.12,.42],[-.5,.05,.38],[.95,-.05,.3],[-.9,-.06,.28]]) disc(L, x+dx*s, y+dy*s, r*s); rect(L, x-1.15*s, y-.35*s, 2.3*s, .35*s); };
+
+  // one layer: shapes (solid, fading at the foot) plus optional glowing dots; built twice side by side for wrapping
+  function layer(spec){
+    const g = new T.Group(), mats = [];
+    if (spec.shapes.length) { const geo = new T.ShapeGeometry(spec.shapes, 6), m = fadeMat(spec.col, spec.fade[0], spec.fade[1]); mats.push(m);
+      for (const o of [0, TWID]) { const me = new T.Mesh(geo, m); me.position.x = o; g.add(me); } }
+    for (const [list, col] of spec.extra || []) { if (!list.length) continue; const geo = new T.ShapeGeometry(list, 4), m = fadeMat(col, spec.fade[0], spec.fade[1]); mats.push(m);
+      for (const o of [0, TWID]) { const me = new T.Mesh(geo, m); me.position.x = o; g.add(me); } }
+    for (const d of spec.dots || []) { const m = glowMat(d.col); mats.push(m);
+      for (const o of [0, TWID]) for (const p of d.at) { const me = new T.Mesh(new T.PlaneGeometry(p[2], p[2]), m); me.position.set(p[0]+o, p[1], .01); g.add(me); } }
+    g.position.z = spec.z; return { g, mats, f:spec.f, op:spec.op || 1 };
+  }
+
+  // the worlds. Colours come from each world's sky (bg1, bg2) and ink, so far layers melt into the haze
+  const BUILDERS = {
+    bamboo(c, r){ const hz = c.bg1, far = [], mid = [], near = [], leaves = [];
+      ridge(far, 2.6, 1.1, 2, r()*6, .03); ridge(mid, 1.2, .8, 3, r()*6, .02);
+      for (let k = 0; k < 70; k++) { const x = r()*TWID, h = 2.4+r()*2.6, w = .05+r()*.05, y0 = -1.2;
+        for (let s = 0; s < h; s += .55) rect(near, x, y0+s, w, .5);
+        if (r() < .7) { const ty = y0+h; for (let l = 0; l < 3; l++) poly(leaves, [[x,ty-l*.25],[x+(r()<.5?-1:1)*(.35+r()*.3),ty-l*.25+.12],[x,ty-l*.25+.06]]); } }
+      return [ { shapes:far, col:mix(hz, c.ink, .12), fade:[.6,2.2], z:-112, f:.04 },
+               { shapes:mid, col:mix(hz, c.ink, .26), fade:[-.4,1.1], z:-110, f:.08 },
+               { shapes:near, extra:[[leaves, mix(c.bg2, c.ink, .45)]], col:mix(c.bg2, c.ink, .5), fade:[-1.4,.6], z:-106, f:.16, op:.9 } ];
+    },
+    temple(c, r){ const hz = c.bg1, far = [], cap = [], mid = [], near = [], bloom = [];
+      for (const x0 of [3, 10, 17, 24]) { poly(far, [[x0-5.5,1],[x0-.9,4.6],[x0+.9,4.6],[x0+5.5,1]]); poly(cap, [[x0-1.55,4.05],[x0-.9,4.6],[x0+.9,4.6],[x0+1.55,4.05],[x0+.9,3.85],[x0+.3,4.1],[x0-.4,3.8]]); }
+      ridge(mid, .9, .6, 3, r()*6, .01);
+      for (let k = 0; k < 7; k++) pagoda(mid, 1+k*4+r()*1.5, 1.1+r()*.4, .5+r()*.22, 3+((r()*3)|0));
+      for (let k = 0; k < 6; k++) torii(near, 2.5+k*4.7+r()*1.2, -.6, .8+r()*.2);
+      ridge(near, -.6, .3, 5, r()*6);
+      for (let k = 0; k < 26; k++) { const x = r()*TWID, y = -.3+r()*.5; rect(near, x-.03, y-.6, .06, .6); for (let b = 0; b < 4; b++) disc(bloom, x+(r()-.5)*.6, y+r()*.35, .18+r()*.12); }
+      return [ { shapes:far, extra:[[cap, '#FFFFFF']], col:mix(hz, c.ink, .14), fade:[1.2,2.6], z:-112, f:.03 },
+               { shapes:mid, col:mix(hz, c.ink, .3), fade:[-.2,1.2], z:-110, f:.07 },
+               { shapes:near, extra:[[bloom, mix('#F7B6CF', c.ink, .12)]], col:mix(c.bg2, c.ink, .5), fade:[-1.4,-.2], z:-106, f:.14, op:.92 } ];
+    },
+    market(c, r){ const hz = c.bg1, far = [], mid = [], near = [], lamps = [];
+      ridge(far, 1.8, .5, 2, r()*6);
+      for (let x = 0; x < TWID; ) { const w = .7+r()*1.2, h = .6+r()*1.4; rect(mid, x, .2, w, h); poly(mid, [[x-.15,.2+h],[x+w+.15,.2+h],[x+w*.5,.2+h+.35+r()*.25]]); x += w+.05; }
+      for (let x = 0; x < TWID; ) { const w = .9+r()*1.3, h = .3+r()*.8; rect(near, x, -1.2, w, h+1.2); poly(near, [[x-.2,h],[x+w+.2,h],[x+w-.1,h+.28],[x+.1,h+.28]]); x += w+.1; }
+      for (let k = 0; k < 6; k++) { const x0 = k*TWID/6+r(), x1 = x0+3.2, y0 = 1.3+r()*.6, sag = .45;
+        for (let t = .08; t < 1; t += .11) lamps.push([lerp(x0,x1,t), y0 - sag*4*t*(1-t), .34]); }
+      return [ { shapes:far, col:mix(hz, c.ink, .14), fade:[.9,2], z:-112, f:.03 },
+               { shapes:mid, col:mix(hz, c.ink, .32), fade:[-.2,.9], z:-110, f:.07 },
+               { shapes:near, col:mix(c.bg2, c.ink, .55), fade:[-1.4,-.3], z:-106, f:.14, op:.92, dots:[{ col:'#FF9A3C', at:lamps }] } ];
+    },
+    castle(c, r){ const hz = c.bg1, far = [], snow = [], mid = [], near = [];
+      ridge(far, 2.4, 1.3, 3, r()*6, .06);
+      for (let k = 0; k < 9; k++) { const x = k*TWID/9+r(), y = 3.3+r()*.5; poly(snow, [[x-.55,y-.5],[x,y+.12],[x+.55,y-.5],[x+.25,y-.38],[x,y-.55],[x-.2,y-.35]]); }
+      ridge(mid, .8, .4, 2, r()*6); for (let k = 0; k < 5; k++) keep(mid, 2.5+k*5.6+r(), 1.05, .6+r()*.35);
+      for (let k = 0; k < 40; k++) pine(near, r()*TWID, -.9+r()*.4, .45+r()*.35);
+      ridge(near, -1, .2, 4, r()*6);
+      return [ { shapes:far, extra:[[snow, '#FFFFFF']], col:mix(hz, c.ink, .16), fade:[1.2,2.6], z:-112, f:.03 },
+               { shapes:mid, col:mix(hz, c.ink, .3), fade:[-.1,1.1], z:-110, f:.07 },
+               { shapes:near, col:mix(c.bg2, c.ink, .5), fade:[-1.4,-.2], z:-106, f:.14, op:.9 } ];
+    },
+    storm(c, r){ const far = [], sea = [], mid = [], near = [], clouds = [];
+      for (let k = 0; k < 10; k++) cloud(clouds, k*TWID/10+r(), 4.3+r()*.6, .9+r()*.5);
+      rect(sea, 0, -3, TWID, 3.8);
+      ridge(mid, .7, .9, 2, r()*6, .05);
+      const LH = []; for (const lx of [2.5, 9.5, 16.5, 23.5]) { poly(mid, [[lx-.18,1.3],[lx+.18,1.3],[lx+.12,2.4],[lx-.12,2.4]]); rect(mid, lx-.17, 2.4, .34, .18); poly(mid, [[lx-.2,2.58],[lx+.2,2.58],[lx,2.8]]); LH.push([lx, 2.48, .9]); }
+      ridge(near, -.7, .5, 5, r()*6, .06);
+      return [ { shapes:clouds, col:mix(c.bg2, '#0E161B', .35), fade:[3.4,4.2], z:-113, f:.02, op:.85 },
+               { shapes:sea, col:mix(c.bg2, '#0B1318', .25), fade:[-.6,.7], z:-112, f:0 },
+               { shapes:mid, col:mix(c.bg2, '#0B1318', .55), fade:[-.2,1], z:-110, f:.06, dots:[{ col:'#FFE6A0', at:LH }] },
+               { shapes:near, col:mix(c.bg2, '#05090C', .7), fade:[-1.4,-.4], z:-106, f:.13 } ];
+    },
+    forge(c, r){ const far = [], mid = [], lava = [], near = [], ash = [];
+      for (const cx of [14.9]) poly(far, [[cx-6,0],[cx-1.1,4],[cx+1.1,4],[cx+6,0]]);
+      for (const cx of [14.9]) for (const [a,b] of [[-.6,-2.2],[.3,1.4],[.75,3]]) { const L = [], R2 = []; for (let t = 0; t <= 1.001; t += .1) { const y = 4-t*2.9, x = cx+lerp(a,b,t)+.18*Math.sin(t*9+a*5), w = .05+.06*t; L.push([x-w,y]); R2.unshift([x+w,y]); } poly(lava, L.concat(R2)); }
+      for (const cx of [14.9]) for (let k = 0; k < 7; k++) disc(ash, cx-1+k*.5+r()*.4, 4.6+k*.35+r()*.2, .45+k*.08);
+      ridge(mid, .6, .7, 3, r()*6, .05); ridge(near, -.8, .45, 5, r()*6, .07);
+      return [ { shapes:ash, col:mix(c.bg2, '#1A0606', .4), fade:[4,5], z:-113, f:0, op:.7 },
+               { shapes:far, extra:[[lava, '#FF7A2A']], col:mix(c.bg1, c.bg2, .55), fade:[.2,1.6], z:-112, f:0, dots:[{ col:'#FF8C3A', at:[[14.9,4.05,3.4]] }] },
+               { shapes:mid, col:mix(c.bg2, '#140303', .4), fade:[-.4,.8], z:-110, f:.07 },
+               { shapes:near, col:mix(c.bg2, '#0A0101', .7), fade:[-1.4,-.4], z:-106, f:.13 } ];
+    },
+    sky(c, r){ const far = [], mid = [], near = [], lights = [];
+      for (let k = 0; k < 12; k++) { const x = k*TWID/12+r()*1.2, y = 2.6+r()*1.6; island(far, x, y, .35+r()*.4); }
+      for (let k = 0; k < 7; k++) { const x = k*TWID/7+.5+r()*1.5, y = 1+r()*.8, s = .9+r()*.4; island(mid, x, y, s); pagoda(mid, x, y+.12, .32, 3); lights.push([x, y+.4, .7]); }
+      for (let k = 0; k < 8; k++) cloud(near, k*TWID/8+r(), -.6+r()*.5, .7+r()*.4);
+      return [ { shapes:far, col:mix(c.bg1, c.bg2, .45), fade:[1.4,2.4], z:-112, f:.03 },
+               { shapes:mid, col:mix(c.bg1, c.bg2, .7), fade:[0,.9], z:-110, f:.06, dots:[{ col:'#FFE9A6', at:lights }] },
+               { shapes:near, col:mix(c.bg1, '#FFFFFF', .25), fade:[-1.4,-.4], z:-106, f:.12, op:.55 } ];
+    },
+    neon(c, r){ const far = [], mid = [], near = [], wins = [], signsA = [], signsB = [];
+      for (let x = 0; x < TWID; ) { const w = .5+r()*.9, h = 1.5+r()*2.6; rect(far, x, 0, w, h); if (r() < .3) rect(far, x+w*.45, h, .03, .5); x += w+.08; }
+      for (let x = 0; x < TWID; ) { const w = .6+r()*1, h = .6+r()*2; rect(mid, x, -.6, w, h+.6);
+        for (let yy = -.3; yy < h-.15; yy += .22) for (let xx = x+.1; xx < x+w-.1; xx += .18) if (r() < .45) wins.push([xx, yy, .1]);
+        if (r() < .45) rect(r() < .5 ? signsA : signsB, x+w*.15, h*.35, .07, h*.45);
+        x += w+.12; }
+      for (let x = 0; x < TWID; ) { const w = 1+r()*1.4, h = .2+r()*.7; rect(near, x, -1.6, w, h+1.6); x += w+.06; }
+      return [ { shapes:far, col:mix(c.bg1, c.bg2, .6), fade:[.2,1.6], z:-112, f:.03 },
+               { shapes:mid, extra:[[signsA, '#FF3DAE'], [signsB, '#36E8FF']], col:mix(c.bg2, '#05040F', .45), fade:[-.6,.4], z:-110, f:.07, dots:[{ col:'#9FE9FF', at:wins }] },
+               { shapes:near, col:mix(c.bg2, '#020108', .75), fade:[-1.6,-.6], z:-106, f:.13 } ];
+    },
+  };
+
+  let cur = null, old = null, curIdx = -1;
+  function build(idx){
+    const c = CITIES[idx], b = BUILDERS[c.id]; if (!b) return null;
+    const r = seeded(0x9E37 + idx*7919), root = new T.Group(), layers = b(c, r).map(layer);
+    for (const L of layers) root.add(L.g);
+    camera.add(root); return { root, layers, a:0 };
+  }
+  function drop(o){ if (!o) return; camera.remove(o.root); o.root.traverse(q => { if (q.geometry) q.geometry.dispose(); }); o.layers.forEach(L => L.mats.forEach(m => m.dispose())); }
+  return {
+    // called every frame: switches with the world, fades in and out, slides with the camera
+    tick(dt){
+      if (mixTo !== curIdx) { drop(old); old = cur; cur = build(mixTo); curIdx = mixTo; }
+      const k = 1-Math.exp(-dt*2.5);
+      if (cur) cur.a += (1-cur.a)*k;
+      if (old) { old.a += (0-old.a)*k; if (old.a < .01) { drop(old); old = null; } }
+      R.set(1,0,0).applyQuaternion(camera.quaternion);
+      const sx = cam.x*R.x + cam.z*R.z, base = -VH*(anchor-.5);
+      for (const o of [cur, old]) { if (!o) continue;
+        o.root.position.y = base - .4;
+        for (const L of o.layers) { L.g.position.x = -TWID/2 - (((sx*L.f) % TWID) + TWID) % TWID;
+          for (const m of L.mats) { if (m.uniforms) m.uniforms.a.value = o.a*L.op; else m.opacity = o.a*L.op; } } }
+    },
+  };
+})();
+
 
 let W=0, H=0, VH=12, anchor=.42;
 function resize(){
@@ -741,6 +908,65 @@ function shadeGeo(geo, h){            // walls darken toward the ground, which g
   for (let i=0;i<pos.count;i++) { const k = .7+.3*Math.min(1, Math.max(0, (pos.getY(i)+h/2)/h)); col[i*3] = col[i*3+1] = col[i*3+2] = k; }
   geo.setAttribute('color', new T.BufferAttribute(col,3)); return geo;
 }
+/* ---------- tower facades: detailed walls per world, merged into a few meshes so phones stay smooth ---------- */
+function mergeGeos(list){
+  let n = 0, m = 0; for (const q of list) { n += q.attributes.position.count; m += q.index.count; }
+  const P = new Float32Array(n*3), N = new Float32Array(n*3), I = new (n > 65535 ? Uint32Array : Uint16Array)(m); let vo = 0, io = 0;
+  for (const q of list) { P.set(q.attributes.position.array, vo*3); N.set(q.attributes.normal.array, vo*3);
+    const ix = q.index.array; for (let k = 0; k < ix.length; k++) I[io+k] = ix[k]+vo; vo += q.attributes.position.count; io += ix.length; q.dispose(); }
+  const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(P,3)); g.setAttribute('normal', new T.BufferAttribute(N,3)); g.setIndex(new T.BufferAttribute(I,1)); return g;
+}
+function kit(){
+  const by = new Map(), M = new T.Matrix4(), add = (geo, col) => { const a = by.get(col); a ? a.push(geo) : by.set(col, [geo]); };
+  return {
+    box(sx,sy,sz,col,x,y,z,rx,rz){ const geo = new T.BoxGeometry(sx,sy,sz); if (rx||rz) geo.applyMatrix4(M.makeRotationFromEuler(new T.Euler(rx||0,0,rz||0))); geo.translate(x,y,z); add(geo,col); },
+    cyl(rt,rb,h,seg,col,x,y,z){ const geo = new T.CylinderGeometry(rt,rb,h,seg); geo.translate(x,y,z); add(geo,col); },
+    // a detail on a camera-facing wall ('z' = the -z wall, 'x' = the -x wall), d deep, centred on the wall plane plus out
+    on(face,B,along,y,sx,sy,d,col,out,tilt){ const o = B+(out||0); face==='z' ? this.box(sx,sy,d,col,along,y,-o,tilt||0,0) : this.box(d,sy,sx,col,-o,y,along,0,-(tilt||0)); },
+    flush(g, cast){ for (const [col, list] of by) { const o = new T.Mesh(mergeGeos(list), typeof col==='string' ? mat(col) : col); o.castShadow = !!cast; o.receiveShadow = true; g.add(o); } },
+  };
+}
+const TW = {   // window frame, glass, lit glass, ledge, share of lit windows and one signature detail per world
+  bamboo:{ fr:'#5B4632', gl:'#30443B', lit:'#FFE2A0', ledge:'#EDE6CF', pil:'#5F8A5A', lr:.26, plant:'#4F8F43' },
+  temple:{ fr:'#4A2A3E', gl:'#F3E4D2', lit:'#FFE0B0', ledge:'#E9D6E2', pil:'#B8402F', lr:.2, shoji:true },
+  market:{ fr:'#5A2E14', gl:'#3D2617', lit:'#FFC870', ledge:'#F7DEB8', pil:'#A85E2C', lr:.45, awn:['#C8402F','#F4E3C6','#2F6F6A'] },
+  castle:{ fr:'#2E4256', gl:'#263A4E', lit:'#FFE6AE', ledge:'#F4F8FB', pil:'#7F98AB', lr:.3, snow:true },
+  storm: { fr:'#1E2C34', gl:'#18252D', lit:'#FFD27A', ledge:'#8FA6B2', pil:'#3F5561', lr:.5 },
+  forge: { fr:'#1C1213', gl:'#2B1A1A', lit:'#FF8A3D', ledge:'#4C3739', pil:'#2C1F21', lr:.4, lava:'#FF6A1F' },
+  sky:   { fr:'#3E378F', gl:'#2A2568', lit:'#C4ECFF', ledge:'#CFCaff', pil:'#5A52BE', lr:.55, gold:'#F2D27A' },
+  neon:  { fr:'#121022', gl:'#1B1836', lit:'#7CF3FF', ledge:'#2A2550', pil:'#1A1730', lr:.55, neon:['#FF3DAE','#36E8FF','#B66BFF'] },
+};
+function facade(g, c, X, Z, cracked){
+  const S = TW[c.id] || TW.bamboo, k = kit(), dk = cracked ? '#8E8475' : c.pd, pil = cracked ? '#7D7466' : S.pil;
+  const rows = [.34,.72,1.1], wh = .23;
+  // corner pilasters on the three corners the camera sees, and a cornice under the roof edge
+  for (const [x,z] of [[-X,-Z],[X,-Z],[-X,Z]]) k.box(.08,PL-.12,.08,pil,x,PL/2+.02,z);
+  for (const f of ['z','x']) {
+    const B = f==='z' ? Z : X, W = 2*(f==='z' ? X : Z), cols = W > 1.25 ? 3 : W > .8 ? 2 : 1, ww = Math.min(.2, W/cols*.42);
+    k.on(f,B,0,PL-.16,W+.02,.05,.06,dk,.01);                                   // cornice
+    k.on(f,B,0,.17,W,.03,.04,S.ledge,.005);                                    // ground-floor line
+    for (let r = 0; r < 3; r++) {
+      const y = rows[r];
+      if (!S.awn) k.on(f,B,0,y-wh/2-.035,W-.02,.028,.07,S.ledge,.015);         // sill band, one per floor
+      if (S.snow) k.on(f,B,0,y-wh/2-.012,W-.03,.025,.075,'#FFFFFF',.02);
+      for (let q = 0; q < cols; q++) {
+        const a = -W/2+W*(q+.5)/cols, lit = !cracked && Math.random() < S.lr;
+        k.on(f,B,a,y,ww+.045,wh+.045,.03,S.fr,.004);                          // frame
+        k.on(f,B,a,y,ww,wh,.03,lit ? mat(S.lit,true) : S.gl,.008);             // glass, some lit
+        if (S.shoji) { k.on(f,B,a,y,.012,wh,.012,S.fr,.024); k.on(f,B,a,y,ww,.012,.012,S.fr,.024); }
+        else k.on(f,B,a,y+.02,ww,.014,.014,S.fr,.024);                          // transom bar
+        if (S.awn) k.on(f,B,a,y+wh/2+.05,ww+.08,.022,.13,S.awn[(q+r)%S.awn.length],.07,f==='z' ? .5 : .5);
+        if (S.plant && Math.random() < .4) { k.on(f,B,a,y-wh/2-.03,ww+.02,.05,.07,'#6B4B32',.035); k.on(f,B,a,y-wh/2+.005,ww,.05,.06,S.plant,.04); }
+      }
+    }
+    if (S.lava && !cracked) for (let n = 0; n < 2; n++) { const a = rnd(-W*.4,W*.4), y = rnd(.25,1.2); k.on(f,B,a,y,.018,rnd(.2,.4),.012,mat(S.lava,true),.004,rnd(-.4,.4)); }
+    if (S.neon) { k.on(f,B,-W/2+.06,PL*.5,.025,PL*.8,.02,mat(S.neon[f==='z'?0:1],true),.04); k.on(f,B,0,PL-.07,W-.04,.03,.02,mat(S.neon[2],true),.04); }
+    if (S.gold) k.on(f,B,0,PL-.1,W-.02,.03,.02,mat(S.gold,true),.04);
+  }
+  // a door with a lit transom on the front wall
+  k.on('z',Z,-X*.35,.11,.2,.2,.04,S.fr,.01); k.on('z',Z,-X*.35,.1,.15,.17,.04,'#1E1A1C',.016); k.on('z',Z,-X*.35,.21,.15,.03,.03,mat(S.lit,true),.02);
+  k.flush(g, false);
+}
 function tower(g, info, c, sp, big, cracked){
   const col = cracked ? '#B9AE9D' : c.pl, dk = cracked ? '#8E8475' : c.pd, FR = '#232329';
   const bh = big ? 1.16 : .84, by = PL-.2-bh/2;
@@ -763,12 +989,10 @@ function tower(g, info, c, sp, big, cracked){
       on(g,f,B,0,by,bw+.06,bh+.06,.035,FR); signOn(g,f,B+.016,0,by,bw,bh,sp);
       on(g,f,B,0,by+bh/2+.052,bw+.06,.022,.05,mat('#FFE9A8',true));          // one clean light strip along the top of the board
     } else {
-      const cols = W > 1.25 ? 3 : W > .8 ? 2 : 1;
-      for (let r=0;r<3;r++) for (let k=0;k<cols;k++)
-        on(g,f,B,-W/2+W*(k+.5)/cols,.3+r*.38,.17,.22,.02, Math.random() < .28 ? mat('#FFE9A8',true) : dk);
       if (cracked) for (const [a,y,t] of [[W*.2,PL*.66,.5],[-W*.24,PL*.4,-.4]]) { const k = on(g,f,B,a,y,.022,.55,.012,'#5E564B',.006); k.rotation[f==='z'?'z':'x'] = t; }
     }
   }
+  if (!sp) facade(g, c, X, Z, cracked);
 }
 const flat = (g,r,col,y) => { const c = put(g,new T.CircleGeometry(r,36),col,0,y,0,false); c.rotation.x = -Math.PI/2; return c; };
 const BUILD = {
@@ -1092,13 +1316,46 @@ const BUILD = {
     return { shape:'box', wx:w, wz:w, h:.54, summit:true };
   },
 };
+/* ---------- world VII: Neon City, a rainy night street of glowing signs ---------- */
+const NEON = ['#FF3DAE','#36E8FF','#B66BFF','#FFD23F'];
+Object.assign(BUILD, {
+  neoncube(g, w){                                   // a dark rooftop block outlined in neon
+    const c = pick(NEON), h = .5, k = kit();
+    k.box(2*w,h,2*w,'#1A1733',0,h/2,0);
+    for (const [x,z] of [[-w,-w],[w,-w],[-w,w],[w,w]]) k.box(.035,h,.035,mat(c,true),x,h/2,z);
+    for (const y of [.012,h]) { k.box(2*w,.03,.035,mat(c,true),0,y,-w); k.box(2*w,.03,.035,mat(c,true),0,y,w); k.box(.035,.03,2*w,mat(c,true),-w,y,0); k.box(.035,.03,2*w,mat(c,true),w,y,0); }
+    k.box(2*w-.08,.02,2*w-.08,'#262148',0,h+.01,0);
+    k.flush(g, true); return { shape:'box', wx:w, wz:w, h:h+.02 };
+  },
+  vending(g, w){                                    // a vending machine: lit front, rows of drinks
+    const h = .62, k = kit(), lit = mat('#E9FBFF',true), cols = ['#FF3DAE','#36E8FF','#FFD23F','#7CFF9B'];
+    k.box(2*w,h,2*w,'#D8DCE6',0,h/2,0); k.box(2*w+.02,.05,2*w+.02,'#2A2E3A',0,h-.025,0);
+    for (const f of ['z','x']) { k.on(f,w,0,h*.58,w*1.5,h*.62,.03,lit,.005);
+      for (let r = 0; r < 3; r++) for (let q = 0; q < 4; q++) k.on(f,w,-w*.6+q*w*.4,h*.38+r*h*.17,w*.16,h*.1,.03,cols[(q+r)%4],.02);
+      k.on(f,w,0,h*.12,w*1.2,h*.08,.03,'#20242E',.015); }
+    k.flush(g, true); return { shape:'box', wx:w, wz:w, h };
+  },
+  ramen(g, r){                                      // a round noodle stall with a red awning and a lantern
+    cyl(g,r,r*.98,.44,40,'#2A1E2E',0,.22,0);
+    cyl(g,r*1.06,r*1.06,.08,40,'#D93A2B',0,.44,0); cyl(g,r*1.02,r*1.02,.03,40,mat('#FFD23F',true),0,.49,0,false);
+    for (let k = 0; k < 10; k++) { const a = k/10*Math.PI*2, p = put(g,new T.BoxGeometry(r*.5,.14,.01),k%2 ? '#F4E3C6' : '#D93A2B',Math.sin(a)*r*1.05,.33,Math.cos(a)*r*1.05,false); p.rotation.y = a; }
+    flat(g,r*1.02,'#3A2A3E',.502); flat(g,r*.55,mat('#FFB86B',true),.505);
+    return { shape:'cyl', r:r*1.02, h:.5 };
+  },
+  holo(g, r){                                       // a hologram pad: glowing rings round a dark drum
+    cyl(g,r,r,.42,40,'#141226',0,.21,0);
+    for (const [y,c] of [[.1,'#36E8FF'],[.22,'#B66BFF'],[.34,'#FF3DAE']]) { const t = put(g,new T.TorusGeometry(r*1.04,.018,8,48),mat(c,true),0,y,0,false); t.rotation.x = Math.PI/2; }
+    flat(g,r*.98,'#211D3F',.422); const d = put(g,new T.RingGeometry(r*.4,r*.52,36),mat('#36E8FF',true),0,.425,0,false); d.rotation.x = -Math.PI/2;
+    return { shape:'cyl', r:r*1.02, h:.43 };
+  },
+});
 const SIZES = { mishal:[.6,.6], motorteile:[.6,.6], swidany:[.62,.62], swidan:[.56,.56], wesam:[.6,.6], mizan:[.56,.56], muhtarifeen:[.6,.6], mubdi:[.6,.6], alihussen:[.6,.6], sunshine:[.56,.56], moonlight:[.56,.56], mureihq:[.62,.62], stump:[.36,.6], stone:[.44,.78], shrine:[.46,.74], teahouse:[.46,.72], mochi:[.4,.62], cart:[.42,.42],
   billboard:[.52,.74], roof:[.48,.78], lantern:[.4,.56], drum:[.42,.64], tile:[.44,.66], cushion:[.44,.62],
   stall:[.5,.76], crate:[.44,.72], barrel:[.38,.58], fdrum:[.44,.64], bowl:[.46,.64],
   keep:[.5,.76], iceroof:[.62,.8], drift:[.46,.66], slantern:[.42,.56], wall:[.46,.74], spring:[.46,.62],
   crag:[.42,.62], buoy:[.4,.56], beacon:[.42,.58], raft:[.44,.44], deck:[.6,.78],
   basalt:[.46,.66], crust:[.44,.64], geyser:[.44,.62], brazier:[.42,.58], obsidian:[.42,.7],
-  cloud:[.44,.68], gate:[.42,.7], starlamp:[.4,.54], kite:[.46,.46], bell:[.56,.74], glass:[.6,.76], stardust:[.44,.62], summit:[.8,.8] };
+  neoncube:[.44,.7], vending:[.42,.6], ramen:[.42,.58], holo:[.42,.56], cloud:[.44,.68], gate:[.42,.7], starlamp:[.4,.54], kite:[.46,.46], bell:[.56,.74], glass:[.6,.76], stardust:[.44,.62], summit:[.8,.8] };
 
 /* ---------- state ---------- */
 let state='menu', time=0, last=0;
@@ -2497,6 +2754,7 @@ function update(dt){
     sun.intensity = lerp(A.sunI||.56, B.sunI||.56, t); hemi.intensity = lerp(A.hemiI||.64, B.hemiI||.64, t); sun.color.set(A.lc||'#ffffff').lerp(cB.set(B.lc||'#ffffff'), t);
     if (mixT >= 1) update.themed = mixTo;
   }
+  BD.tick(dt);
 
   for (const q of parts) {
     q.t += dt; const k = q.t/q.life;
