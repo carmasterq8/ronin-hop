@@ -2943,84 +2943,6 @@ const TUT = (() => {
   };
 })();
 
-/* ---------- music: a generated loop for every world, built from that world's own scale ----------
-   A small step sequencer: bass, a soft pad, a lead line and drums. Patterns are seeded per world so each
-   world always plays its own tune. It runs through the master volume, so the sound button mutes it too. */
-const MUSIC = (() => {
-  const STY = {   // tempo, lead wave, drum kit, chord degrees for the 4 bars, lead density, pad on/off
-    bamboo:{ bpm:92,  lead:'sine',     kit:'shaker', prog:[0,5,3,4], dens:.42, pad:true },
-    temple:{ bpm:80,  lead:'triangle', kit:'taiko',  prog:[0,3,5,4], dens:.36, pad:true },
-    market:{ bpm:104, lead:'square',   kit:'hand',   prog:[0,4,5,3], dens:.5,  pad:false },
-    castle:{ bpm:76,  lead:'sine',     kit:'soft',   prog:[0,5,3,4], dens:.3,  pad:true },
-    storm: { bpm:112, lead:'triangle', kit:'drive',  prog:[0,5,3,4], dens:.4,  pad:true },
-    forge: { bpm:120, lead:'sawtooth', kit:'war',    prog:[0,1,0,4], dens:.38, pad:false },
-    neon:  { bpm:118, lead:'square',   kit:'synth',  prog:[0,5,3,4], dens:.55, pad:true },
-    sky:   { bpm:84,  lead:'sine',     kit:'soft',   prog:[0,3,4,5], dens:.4,  pad:true },
-  };
-  let bus = null, cur = -1, song = null, step = 0, nextT = 0;
-  const note = (c, deg) => { const n = c.notes, k = ((deg % 7) + 7) % 7, o = Math.floor(deg/7); return n[k]*Math.pow(2, o); };
-  function compose(idx){
-    const c = CITIES[idx], st = STY[c.id] || STY.bamboo, r = seeded(0xA11 + idx*131);
-    const motif = Array.from({ length:16 }, (_, i) => r() < st.dens * (i % 4 === 0 ? 1.6 : i % 2 ? .7 : 1) ? (r()*5|0) - 1 : null);
-    const bars = st.prog.map((deg, b) => motif.map((m, i) => m == null ? null : (b === 3 && i > 8 && r() < .5) ? deg + 4 + (r()*3|0) : deg + [0,2,4,7][(m+4) % 4] + (m < 0 ? -2 : 0)));
-    return { c, st, bars, spb:60/st.bpm/4 };
-  }
-  // instruments
-  function tone(f, t, dur, type, vol, dest, cut){
-    const o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.setValueAtTime(f, t);
-    g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(vol, t+.015); g.gain.exponentialRampToValueAtTime(.0001, t+dur);
-    if (cut) { const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = cut; o.connect(lp); lp.connect(g); } else o.connect(g);
-    g.connect(dest); o.start(t); o.stop(t+dur+.05);
-  }
-  function pad(fs, t, dur){
-    for (const f of fs) for (const d of [-4, 4]) { const o = ac.createOscillator(), g = ac.createGain(), lp = ac.createBiquadFilter();
-      o.type = 'sawtooth'; o.frequency.value = f; o.detune.value = d; lp.type = 'lowpass'; lp.frequency.value = 900;
-      g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(.022, t+dur*.3); g.gain.linearRampToValueAtTime(.0001, t+dur);
-      o.connect(lp); lp.connect(g); g.connect(bus); o.start(t); o.stop(t+dur+.05); }
-  }
-  function drum(kind, t){
-    if (kind === 'kick' || kind === 'taiko') { const o = ac.createOscillator(), g = ac.createGain(), lo = kind === 'taiko';
-      o.frequency.setValueAtTime(lo ? 120 : 150, t); o.frequency.exponentialRampToValueAtTime(lo ? 48 : 45, t+(lo ? .32 : .14));
-      g.gain.setValueAtTime(lo ? .5 : .55, t); g.gain.exponentialRampToValueAtTime(.0001, t+(lo ? .45 : .2)); o.connect(g); g.connect(bus); o.start(t); o.stop(t+.5); return; }
-    if (!noiseBuf) return;
-    const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(), hat = kind === 'hat' || kind === 'shaker';
-    s.buffer = noiseBuf; f.type = hat ? 'highpass' : 'bandpass'; f.frequency.value = hat ? 7000 : kind === 'clap' ? 1500 : 1900;
-    const v = kind === 'shaker' ? .05 : hat ? .07 : .22, d = hat ? .05 : .16;
-    g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.0001, t+d); s.connect(f); f.connect(g); g.connect(bus); s.start(t); s.stop(t+d+.02);
-  }
-  const KITS = {   // which drums play on which 16th step
-    shaker:i => i % 2 === 0 ? ['shaker'] : [],
-    taiko: i => i === 0 || i === 10 ? ['taiko'] : i === 6 ? ['taiko'] : [],
-    hand:  i => (i % 4 === 0 ? ['kick'] : []).concat(i % 8 === 4 ? ['clap'] : []).concat(i % 2 ? ['shaker'] : []),
-    soft:  i => i === 0 ? ['taiko'] : i % 4 === 2 ? ['shaker'] : [],
-    drive: i => (i % 4 === 0 ? ['kick'] : []).concat(i % 8 === 4 ? ['snare'] : []).concat(i % 2 === 0 ? ['hat'] : []),
-    war:   i => (i % 4 === 0 || i === 7 ? ['taiko'] : []).concat(i % 8 === 4 ? ['snare'] : []).concat(['hat']).filter((_, k) => k < 2 || i % 2 === 0),
-    synth: i => (i % 4 === 0 ? ['kick'] : []).concat(i % 8 === 4 ? ['snare'] : []).concat(i % 2 ? ['hat'] : []),
-  };
-  function play(s, n, t){
-    const bar = Math.floor(n/16) % 4, i = n % 16, st = s.st, deg = st.prog[bar], c = s.c;
-    if (i === 0 && st.pad) pad([note(c, deg), note(c, deg+2), note(c, deg+4)].map(f => f/2), t, s.spb*16);
-    if (i % 4 === 0 || (st.kit === 'synth' && i % 2 === 0)) tone(note(c, deg)/4, t, s.spb*(st.kit === 'synth' ? 1.8 : 3.5), st.kit === 'war' || st.kit === 'synth' ? 'sawtooth' : 'triangle', .16, bus, 700);
-    const m = s.bars[bar][i]; if (m != null) tone(note(c, m), t, s.spb*(st.lead === 'sine' ? 3 : 1.6), st.lead, st.lead === 'square' || st.lead === 'sawtooth' ? .035 : .07, bus, st.lead === 'sine' ? 0 : 2600);
-    if (st.kit === 'synth' && i % 2 === 1 && m == null) tone(note(c, deg+[0,2,4,7][(i>>1)%4])*2, t, s.spb*.9, 'square', .018, bus, 3000);   // neon arpeggio
-    for (const d of (KITS[st.kit] || KITS.soft)(i)) drum(d, t);
-  }
-  return {
-    tick(){
-      if (!ac || !master) return;
-      if (!bus) { bus = ac.createGain(); bus.gain.value = 0; bus.connect(master); if (wet) { const w = ac.createGain(); w.gain.value = .35; bus.connect(w); w.connect(wet); } }
-      const want = state === 'menu' ? 0 : cityIdx;
-      if (want !== cur) {                                          // a new world: fade out, switch at once, fade back in
-        cur = want; song = compose(want); step = 0; nextT = Math.max(nextT, ac.currentTime + .25);
-        bus.gain.cancelScheduledValues(ac.currentTime); bus.gain.setTargetAtTime(0, ac.currentTime, .08); bus.gain.setTargetAtTime(.9, ac.currentTime+.3, .4);
-      }
-      const ahead = ac.currentTime + .25;
-      if (nextT < ac.currentTime - .5) nextT = ac.currentTime + .05;  // the tab was asleep: start again cleanly
-      while (nextT < ahead) { try { play(song, step, nextT); } catch (e) {} nextT += song.spb; step++; }
-    },
-  };
-})();
-
 /* ---------- the dragon: in Dragon Volcano a long red dragon snakes across the sky and breathes fire ---------- */
 const DRAGON = (() => {
   const N = 22, root = new T.Group(); root.visible = false; camera.add(root); root.position.z = -60;
@@ -3361,7 +3283,6 @@ function update(dt){
   ZONES.tick(dt);
   HOOKS.tick(dt);
   TUT.tick();
-  MUSIC.tick();
   DRAGON.tick(dt);
 
   for (const q of parts) {
