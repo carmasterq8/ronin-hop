@@ -473,17 +473,17 @@ body{font-family:var(--body)}
     </div>
     <div class="contest" id="contest" hidden>
       <strong>Murei Garage contest · مسابقة كراج مرعي</strong>
-      <p>Top 3 scores by 30 November win free:</p>
-      <p class="ar" dir="rtl" lang="ar">أعلى ٣ نتائج حتى ٣٠ نوفمبر تفوز مجاناً:</p>
+      <p>Top scores this week</p>
+      <p class="ar" dir="rtl" lang="ar">أفضل النتائج هذا الأسبوع</p>
       <ul class="prizes">
-        <li><b>1</b><div><span>Full car inspection</span><span class="ar" dir="rtl" lang="ar">فحص شامل للسيارة</span></div></li>
-        <li><b>2</b><div><span>Computer diagnosis</span><span class="ar" dir="rtl" lang="ar">فحص كمبيوتر</span></div></li>
-        <li><b>3</b><div><span>Oil &amp; filter change</span><span class="ar" dir="rtl" lang="ar">تغيير الزيت والفلتر</span></div></li>
+        <li><b>1</b><div><span>—</span><span></span></div></li>
+        <li><b>2</b><div><span>—</span><span></span></div></li>
+        <li><b>3</b><div><span>—</span><span></span></div></li>
       </ul>
       <div id="joinForm">
         <input id="pName" type="text" maxlength="24" autocomplete="name" placeholder="Your name · الاسم" aria-label="Your name">
         <input id="pPhone" type="tel" inputmode="tel" maxlength="20" autocomplete="tel" placeholder="Phone number · رقم الهاتف" aria-label="Phone number">
-        <small>Your number is only used to contact winners. It is never shown.</small>
+        <small>Your number is never shown.</small>
       </div>
       <p id="beat" role="status" hidden></p>
       <p id="joined" hidden>Playing as <b id="pShow"></b> · <button type="button" class="link" id="pEdit">change</button></p>
@@ -3406,33 +3406,33 @@ const CONTEST = (() => {
     if (b.top && b.top.length) $('lead').textContent = open ? 'Leader: ' + b.top[0].name + ' with ' + b.top[0].score + (b.players > 1 ? ' · ' + b.players + ' players' : '') : '';
     if (weekly) weeklyCard(b); else if (!open) ended(b);
   }
-  // after November: a weekly challenge; the top score of each week wins a prize
+  // after November: a weekly leaderboard (no prize); it starts fresh every Sunday
   function weeklyCard(b) {
     const c = $('contest'); c.classList.add('weekly');
     const days = Math.max(1, Math.ceil((Date.parse(b.endsAt) - Date.now()) / 864e5)), k = c.querySelector('.skc');
-    if (k) k.innerHTML = `<div><span class="k">Weekly challenge</span><b>#1 this week wins</b><span class="ar" lang="ar">الأول هذا الأسبوع يفوز</span></div><span class="sk-seal days"><b style="font:inherit">${days}</b><small>${days === 1 ? 'DAY' : 'DAYS'}</small></span>`;
+    if (k) k.innerHTML = `<div><span class="k">Weekly leaderboard</span><b>Top scores this week</b><span class="ar" lang="ar">أفضل النتائج هذا الأسبوع</span></div><span class="sk-seal days"><b style="font:inherit">${days}</b><small>${days === 1 ? 'DAY' : 'DAYS'}</small></span>`;
     c.querySelectorAll('.prizes li').forEach((li, i) => { const w = (b.top || [])[i], s = li.querySelectorAll('span');
       if (s.length > 1) { s[0].textContent = w ? w.name : i === 0 ? 'Your name here' : '—'; s[0].dir = 'auto'; s[1].textContent = w ? w.score + ' pts' : ''; s[1].removeAttribute('lang'); s[1].removeAttribute('dir'); } });
     $('lead').hidden = false;
     const L = $('lead'); L.textContent = ''; L.classList.add('wk');
     const line = (t, ar) => { const e = document.createElement('span'); e.textContent = t; if (ar) { e.lang = 'ar'; e.dir = 'rtl'; } L.appendChild(e); };
-    line('Prize: ' + b.prize); line('الجائزة: ' + b.prizeAr, true);
-    if (b.last) line('Last week’s winner: ' + b.last.name + ' (' + b.last.score + ')'); if (b.players) line(b.players + ' players this week');
-    const note = $('joinForm').querySelector('small'); if (note) note.textContent = 'Your number is only used to contact the weekly winner and to tell you about new challenges. It is never shown.';
-    $('ocJoin').textContent = 'Join the weekly challenge · شارك في تحدي الأسبوع';
-    const h = $('overContest').querySelector('strong'); if (h) h.textContent = 'Weekly challenge · تحدي الأسبوع';
+    line('New leaderboard every Sunday'); line('ترتيب جديد كل يوم أحد', true);
+    if (b.last) line('Last week’s top player: ' + b.last.name + ' (' + b.last.score + ')'); if (b.players) line(b.players + ' players this week');
+    const note = $('joinForm').querySelector('small'); if (note) note.textContent = 'Your number is never shown.';
+    $('ocJoin').textContent = 'Join the weekly leaderboard · انضم لترتيب الأسبوع';
+    const h = $('overContest').querySelector('strong'); if (h) h.textContent = 'Weekly leaderboard · ترتيب الأسبوع';
   }
   // after 30 Nov: the card shows the winners, and the form signs players up for the next contest
   function ended(b) {
     const c = $('contest'); if (c.classList.contains('ended')) return;
     c.classList.add('ended');
     const k = c.querySelector('.skc');
-    if (k) k.innerHTML = '<div><span class="k">Murei Garage Contest</span><b>The winners</b><span class="ar" lang="ar">الفائزون</span></div><span class="sk-seal days"><b style="font:inherit">✓</b><small>ENDED</small></span>';
+    if (k) k.innerHTML = '<div><span class="k">Leaderboard</span><b>Top scores</b><span class="ar" lang="ar">أفضل النتائج</span></div><span class="sk-seal days"><b style="font:inherit">✓</b><small>TOP</small></span>';
     c.querySelectorAll('.prizes li').forEach((li, i) => { const w = (b.top || [])[i], s = li.querySelectorAll('span');
       if (w && s.length > 1) { s[1].textContent = s[0].textContent; s[0].textContent = w.name; s[0].dir = 'auto'; s[1].removeAttribute('lang'); s[1].removeAttribute('dir'); } });
     $('lead').hidden = false;
     $('lead').textContent = 'Thanks to ' + (b.players || 'all') + ' players! ' + (me ? 'You are signed up for the next contest. · أنت مسجّل للمسابقة القادمة' : 'Leave your name and number to join the next contest. · سجّل للمسابقة القادمة');
-    const note = $('joinForm').querySelector('small'); if (note) note.textContent = 'We only use your number to tell you about the next contest and to contact winners. It is never shown.';
+    const note = $('joinForm').querySelector('small'); if (note) note.textContent = 'Your number is never shown.';
     $('ocJoin').textContent = 'Join the next contest · سجّل للمسابقة القادمة';
   }
   // someone passed this player's top-3 score since the last visit: say so on the start screen
@@ -3525,7 +3525,7 @@ const CONTEST = (() => {
     },
     share() {
       const n = lastScore > 0 ? lastScore : best;
-      const text = 'سجّلت ' + n + ' نقطة في لعبة Ronin Hop 🎮 هل تستطيع أن تتحداني؟\nI scored ' + n + ' in Ronin Hop. Can you beat me?\nالعب واربح مع كراج مرعي · Play and win with Murei Garage:\nhttps://play.muriegarage.com';
+      const text = 'سجّلت ' + n + ' نقطة في لعبة Ronin Hop 🎮 هل تستطيع أن تتحداني؟\nI scored ' + n + ' in Ronin Hop. Can you beat me?\nالعب مع كراج مرعي · Play with Murei Garage:\nhttps://play.muriegarage.com';
       window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank', 'noopener');
     },
     finish(score, hops) {
@@ -3535,7 +3535,7 @@ const CONTEST = (() => {
       box.hidden = false; $('ocJoin').hidden = true; $('ocAlert').hidden = true; list($('ocTop'), []);
       const show = b => { lead(b); list($('ocTop'), b.top); alertState(); };
       if (!open) {          // contest over: show the winners; signed-up players are counted for the next contest
-        msg.textContent = me ? me.name + ', you are signed up for the next contest. The winners:' : 'The contest has ended. Add your name to join the next one. The winners:';
+        msg.textContent = 'Top scores:';
         $('ocJoin').hidden = !!me;
         call('/api/board').then(r => r.ok && show(r.j)).catch(() => {});
         if (me && !busy) { busy = true; send(score, hops).catch(() => {}).then(() => { busy = false; }); }
@@ -3545,14 +3545,14 @@ const CONTEST = (() => {
         keep(score, hops);
         msg.textContent = score > 0 ? 'Enter your name and this score of ' + score + ' goes on the board. · اكتب اسمك لتسجيل نتيجتك' : (weekly ? 'Add your name on the start screen to join the weekly challenge.' : 'Add your name on the start screen to enter the contest.');
         $('ocJoin').hidden = false;
-        call('/api/board').then(r => { if (r.ok) { show(r.j); if (!r.j.open) { msg.textContent = 'The contest has ended. Add your name to join the next one. The winners:'; } } }).catch(() => {});
+        call('/api/board').then(r => { if (r.ok) { show(r.j); if (!r.j.open) { msg.textContent = 'Top scores:'; } } }).catch(() => {});
         return;
       }
       if (score <= 0 && !get('ronin.pending')) { msg.textContent = 'No points this run. Only your best score counts.'; call('/api/board').then(r => r.ok && show(r.j)).catch(() => {}); return; }
       if (busy) return;
       busy = true; msg.textContent = 'Sending your score…';
       upload(score, hops).then(r => {
-        if (r.ok) { show(r.j); alertState(); msg.textContent = me.name + (weekly ? ', your best this week is ' : ', your contest best is ') + r.j.best + '. Rank ' + r.j.rank + ' of ' + r.j.players + '.' + (weekly ? ' #1 on Saturday night wins.' : ' Screenshot this to keep your record.'); }
+        if (r.ok) { show(r.j); alertState(); msg.textContent = me.name + (weekly ? ', your best this week is ' : ', your contest best is ') + r.j.best + '. Rank ' + r.j.rank + ' of ' + r.j.players + '.' + (weekly ? '' : ' Screenshot this to keep your record.'); }
         else if (r.j.error === 'closed') { open = false; msg.textContent = 'The contest is closed.'; }
         else msg.textContent = r.j.error === 'phone' || r.j.error === 'name' ? 'Your name or phone number was not accepted. Change it on the start screen.' : 'This score could not be recorded.';
       }).catch(() => { msg.textContent = 'Could not reach the contest server. Your score is saved on this phone and will be sent next time you open the game.'; })
@@ -3691,8 +3691,8 @@ if (hot && hot.ready) hot.ready(start); else start((hot && hot.data) || {});
   // contest card
   const c = $('contest');
   if (c) {
-    const end = new Date('2026-11-30T23:59:59+03:00'), days = Math.max(0, Math.ceil((end - Date.now()) / 864e5));
-    c.insertBefore(el('div', { class:'skc' }, `<div><span class="k">Murei Garage Contest</span><b>Top 3 scores win free</b><span class="ar" lang="ar">أعلى ٣ نتائج تفوز مجاناً</span></div><span class="sk-seal days"><b style="font:inherit">${days}</b><small>${days === 1 ? 'DAY' : 'DAYS'}</small></span>`), c.firstChild);
+    const kw = new Date(Date.now() + 3*3600e3), days = 7 - kw.getUTCDay();          // days until the weekly leaderboard starts fresh (Sunday, Kuwait time)
+    c.insertBefore(el('div', { class:'skc' }, `<div><span class="k">Weekly leaderboard</span><b>Top scores this week</b><span class="ar" lang="ar">أفضل النتائج هذا الأسبوع</span></div><span class="sk-seal days"><b style="font:inherit">${days}</b><small>${days === 1 ? 'DAY' : 'DAYS'}</small></span>`), c.firstChild);
     const row = el('div', { class:'skrow' }); c.appendChild(row); row.append($('joined'), $('lead'));
   }
   // start button, links and how-to-play
